@@ -204,7 +204,10 @@ public final class EvModelSender {
                 : Integer.MIN_VALUE) * sScale;
         writeFloatLe(msg, EvModelTemplate.ROAD_A_OFFSET, roadA);
         writeFloatLe(msg, EvModelTemplate.ROAD_C_OFFSET, sBaseC * sScale);
-        int hvac = hvacStep(EvCar.hev(HEV_FLAG_CLIMATE_W, SHARED_MAX_AGE_MS), EvCar.now());
+        int hvac = CarProfile.current().climateState
+                ? hvacHold(hvacFromClimate(EvCar.climate(EvCar.DATC_OP_STATE), EvCar.climate(EvCar.DATC_AC),
+                        EvCar.climate(EvCar.DATC_BLOWER_LEVEL)), EvCar.now())
+                : hvacStep(EvCar.hev(HEV_FLAG_CLIMATE_W, SHARED_MAX_AGE_MS), EvCar.now());
         msg[EvModelTemplate.HVAC_OFFSET] = (byte) hvac;
         int packC = EvCar.packMinC();
         if (packC != Integer.MIN_VALUE) {
@@ -244,7 +247,34 @@ public final class EvModelSender {
      * HVAC_HOLD_MS of hysteresis. The first known state is sent at once.
      */
     static synchronized int hvacStep(int raw, long now) {
-        int s = raw < 0 ? HVAC_UNKNOWN : raw * CLIMATE_W_PER_UNIT >= HVAC_ON_W ? HVAC_ON : HVAC_OFF;
+        return hvacHold(raw < 0 ? HVAC_UNKNOWN : raw * CLIMATE_W_PER_UNIT >= HVAC_ON_W ? HVAC_ON : HVAC_OFF, now);
+    }
+
+    /** DATC OpSts while the climate runs, and once it doesn't */
+    static final int CLIMATE_RUNNING = 1, CLIMATE_STOPPED = 2;
+
+    /**
+     * hvac_status from the climate control's state, for a car that sends no climate
+     * power (CarProfile.climateState): running with the A/C on is on; stopped (also while
+     * the fan dries the evaporator after switch-off, no compressor), or
+     * running with the A/C and the fan off, is off. Running with the A/C off and the
+     * fan on (the fan alone, or the heater) is unknown, as is anything not read.
+     */
+    static int hvacFromClimate(float op, float ac, float blower) {
+        if (op == CLIMATE_STOPPED) {
+            return HVAC_OFF;
+        }
+        if (op != CLIMATE_RUNNING || Float.isNaN(ac)) {
+            return HVAC_UNKNOWN;
+        }
+        if (ac >= 1) {
+            return HVAC_ON;
+        }
+        return blower == 0 ? HVAC_OFF : HVAC_UNKNOWN;
+    }
+
+    /** The hvac_status to send for state s, with HVAC_HOLD_MS of hysteresis; the first known state is sent at once. */
+    static synchronized int hvacHold(int s, long now) {
         if (s == HVAC_UNKNOWN || s == sHvacSent) {
             sHvacSeen = -1;
             return sHvacSent;

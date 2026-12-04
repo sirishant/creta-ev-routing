@@ -20,6 +20,11 @@ package com.google.android.projection.protocol;
  *    about 1 % when it reaches 0;
  *  - CCS2 and Type 2 inlets; front motor 126 kW (51.4 kWh) / 99 kW (42 kWh),
  *    Hyundai India's figures; mass 1727 kg (kerb 1577 kg + 150 kg);
+ *  - climate on/off from the climate control's own state: HEV DATC_CLMTPWRCNSMPTN_W (0x4f),
+ *    E-GMP's climate power, reads 65535 on every row of 400 logs. In 533,000 logged rows
+ *    DATC OpSts is 1 while the climate runs and 2 once it doesn't. Right after the car is
+ *    switched off it often reads 2 with the fan and A/C still shown for tens of seconds:
+ *    most likely the evaporator drying (the fan alone, no compressor), so 2 is off;
  *  - preconditioning left to the car: its framework has the battery conditioning calls,
  *    but whether its BMS acts on them hasn't been seen, so the mod's stays off.
  * The 42 kWh pack is an estimate from the 51.4 until someone logs one: the curve
@@ -56,10 +61,13 @@ final class CarProfile {
     final int[] connectors;
     /** the mod's battery preconditioning may run (the "preconditioning" setting) */
     final boolean precond;
+    /** hvac_status from the climate control's state (EvModelSender.hvacFromClimate), not HEV 0x4f */
+    final boolean climateState;
 
     private CarProfile(String model, int[] curveWh, int[] curveW, double chargeEta, boolean boost, int massKg,
             int motorW, int motorSmallW, int packWhPerUnit, int packMinWh, int packMaxWh, int nominalWh,
-            int capacityWh, float zeroPct, boolean hevRange, int[] connectors, boolean precond) {
+            int capacityWh, float zeroPct, boolean hevRange, int[] connectors, boolean precond,
+            boolean climateState) {
         this.model = model;
         this.curveWh = curveWh;
         this.curveW = curveW;
@@ -77,12 +85,13 @@ final class CarProfile {
         this.hevRange = hevRange;
         this.connectors = connectors;
         this.precond = precond;
+        this.climateState = climateState;
     }
 
     /** E-GMP's 58 to 84 kWh packs with room either side; any car without a profile */
     static final CarProfile EGMP = new CarProfile(null, EvModelTemplate.CURVE_WH, EvModelTemplate.CURVE_W,
             EvModelTemplate.CHARGE_ETA, true, 0, 0, 0, 2, 50000, 90000, 0, EvModelTemplate.CAPACITY_WH,
-            EvModelTemplate.ENERGY_ZERO_PCT, false, null, true);
+            EvModelTemplate.ENERGY_ZERO_PCT, false, null, true, false);
 
     /** CCS2 and Type 2 (Android Auto's EvConnectorType 5 and 2) */
     static final int[] CCS2_TYPE2 = { 5, 2 };
@@ -91,7 +100,7 @@ final class CarProfile {
             // SOC   0      8      58     65     70     75     80     85     90     95     100 %
             new int[] { 0, 6192, 44892, 50310, 54180, 58050, 61920, 65790, 69660, 73530, 77400 },
             new int[] { 46000, 62000, 66000, 56000, 44000, 27000, 21000, 19000, 15000, 10000, 6500 },
-            0.875, false, 1727, 126000, 99000, 1, 38000, 56000, 51400, 47000, 1f, true, CCS2_TYPE2, false);
+            0.875, false, 1727, 126000, 99000, 1, 38000, 56000, 51400, 47000, 1f, true, CCS2_TYPE2, false, true);
 
     static final CarProfile[] ALL = { CRETA };
 

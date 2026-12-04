@@ -149,6 +149,25 @@ public final class CarProfileTest {
         // climate power not sent (0xffff): unknown, not 1.3 MW
         EvModelSender.resetHvac();
         check("hvac: 0xffff is unknown", EvModelSender.hvacStep(0xffff, 0) == EvModelSender.HVAC_UNKNOWN);
+
+        // climate on/off from the climate control's state (OpSts, A/C, fan), as logged on the Creta
+        float n = Float.NaN;
+        check("climate state: the Creta's, not E-GMP's", CarProfile.CRETA.climateState && !CarProfile.EGMP.climateState);
+        check("running, A/C on: on", EvModelSender.hvacFromClimate(1, 1, 3) == EvModelSender.HVAC_ON
+                && EvModelSender.hvacFromClimate(1, 1, 0) == EvModelSender.HVAC_ON);
+        check("stopped: off, even with the fan drying the evaporator after switch-off", EvModelSender.hvacFromClimate(2, 0, 0) == EvModelSender.HVAC_OFF
+                && EvModelSender.hvacFromClimate(2, 1, 3) == EvModelSender.HVAC_OFF);
+        check("running, A/C and fan off: off", EvModelSender.hvacFromClimate(1, 0, 0) == EvModelSender.HVAC_OFF);
+        check("running, A/C off, fan on (fan or heater): unknown", EvModelSender.hvacFromClimate(1, 0, 3) == EvModelSender.HVAC_UNKNOWN);
+        check("not read, or OpSts 0: unknown", EvModelSender.hvacFromClimate(n, n, n) == EvModelSender.HVAC_UNKNOWN
+                && EvModelSender.hvacFromClimate(0, 0, 0) == EvModelSender.HVAC_UNKNOWN
+                && EvModelSender.hvacFromClimate(1, n, 3) == EvModelSender.HVAC_UNKNOWN);
+        EvModelSender.resetHvac();
+        check("held as before: first state at once, a change after the hold",
+                EvModelSender.hvacHold(EvModelSender.hvacFromClimate(1, 1, 3), 0) == EvModelSender.HVAC_ON
+                && EvModelSender.hvacHold(EvModelSender.hvacFromClimate(2, 1, 3), 1000) == EvModelSender.HVAC_ON
+                && EvModelSender.hvacHold(EvModelSender.hvacFromClimate(2, 1, 3), 1000 + EvModelSender.HVAC_HOLD_MS) == EvModelSender.HVAC_OFF);
+        EvModelSender.resetHvac();
         EvCar.cacheHev(0x4f, 0xffff);
         EvCar.cacheHev(0x43, 0xffff);
         check("aux drain: neither sent, unknown", EvModelSender.auxDrainRawW() == -1);
