@@ -8,8 +8,10 @@ This is a downstream build of [Open-HMG/projection-ev-routing](https://github.co
 integration, learning and logging all come from there. This fork adds what the Creta does
 differently and follows upstream's releases. The upstream README is [here](../README.md).
 
-It is an [HMG-API](https://github.com/Open-HMG/HMG-API) mod. The mod id stays `egmp-aa-ev`,
-so installing this replaces the upstream build and the other way round.
+It is an [HMG-API](https://github.com/Open-HMG/HMG-API) mod with the same id as upstream's,
+`egmp-aa-ev`, signed with this fork's own key. HMG-API only updates a mod with packages
+signed by the key it was installed with, so remove the upstream build before installing
+this one, and the other way round.
 
 ## What's different on the Creta
 
