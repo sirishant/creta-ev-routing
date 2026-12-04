@@ -174,6 +174,34 @@ public final class CarProfileTest {
         EvCar.cacheHev(0x43, 0);
         check("aux drain: climate not sent counts as none", EvModelSender.auxDrainRawW() == 0);
 
+        // live drain from the consumption screen's inputs (the Creta, parked at 28 C, 4 Dec)
+        check("screen power: the Creta's, not E-GMP's", CarProfile.CRETA.screenPower && !CarProfile.EGMP.screenPower);
+        check("screen power: LO, fan 9 is 0.96 + 0.52 kW, as the screen showed", EvModelSender.screenAuxW(96, 52) == 1480);
+        check("screen power: climate off is the electronics alone", EvModelSender.screenAuxW(0, 23) == 230);
+        check("screen power: unknown unless both are read", EvModelSender.screenAuxW(-1, 23) == -1
+                && EvModelSender.screenAuxW(96, 0xffff) == -1 && EvModelSender.screenAuxW(0xffff, 23) == -1);
+        CarProfile.select(CRETA);
+        EvCar.cacheHev(0x2a, 45);
+        EvCar.cacheHev(0x24, 32);
+        check("aux drain: the Creta's from 0x2a + 0x24, not 0x4f", EvModelSender.auxDrainRawW() == 770);
+        EvModelSender.resetAux();
+        check("aux drain: nothing sent before a reading", !EvModelSender.auxKnown()
+                && EvModelSender.auxStep(-1, 0) == 0 && !EvModelSender.auxKnown());
+        check("aux drain: the first reading at once", EvModelSender.auxStep(230, 0) == 200 && EvModelSender.auxKnown());
+        check("aux drain: A/C at 23 C auto (770 W) waits for the hold", EvModelSender.auxStep(770, 5000) == 200
+                && EvModelSender.auxStep(770, 5000 + EvModelSender.AUX_HOLD_MS) == 800);
+        check("aux drain: LO, fan 9 (1480 W) after the hold", EvModelSender.auxStep(1480, 70000) == 800
+                && EvModelSender.auxStep(1480, 70000 + EvModelSender.AUX_HOLD_MS) == 1500);
+        byte[] mm = {(byte) 0x80, 0x03, (byte) 0xba, 0x01, (byte) 0x82, 0x00, 0x0a, 0x00};
+        byte[] w = EvModelSender.withAux(mm, 1500);
+        check("block 6 alone: appended, length rewritten", w.length == mm.length + 10
+                && (w[4] & 0x7f | (w[5] << 7)) == w.length - 6);
+        check("block 6 alone: field 6 {1: 0 s, 3: {1: 1500 W}}", w[8] == 0x32 && w[9] == 8 && w[10] == 8 && w[11] == 0
+                && w[12] == 0x1a && w[13] == 4 && w[14] == 8
+                && ((w[15] & 0x7f) | (w[16] & 0x7f) << 7 | (w[17] & 0x7f) << 14) == 1500);
+        CarProfile.select(IONIQ5);
+        EvModelSender.resetAux();
+
         System.out.println(fail == 0 ? "car profile: all ok" : "car profile: FAILED");
         if (fail != 0) System.exit(1);
     }

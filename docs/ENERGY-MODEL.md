@@ -97,7 +97,7 @@ Write it as protobuf text (`vem.VehicleEnergyModel`), then `protoc --encode=vem.
 | `5.4` | I²R: loss = R·(P/V)². Use the pack's DC resistance and ~650–700 V nominal. R is unmeasured; estimate it from the cell count and cell resistance, or from the voltage sag under load |
 | `7` aux power (Q4) | driving heater/A-C power vs outside temp; cold part calibrated with road load A (see "Cold weather") |
 | `8.1` | integrated from 4.1 (×η=0.95 charger→battery, 0.5% cells in 4 slices) + AC limits (10.9 kW onboard, 1.44 kW L1); 16 charger rows (350/330/325/320/260/250/240/200/175/150/125/100/50/25 kW DC, 10.9/1.44 kW AC). Each row has 29 points of (headroom to full, seconds to full): headroom from 100% down to 10% in 5% steps, then 9…1% in 1% steps, then 0.5%. **250 and 325 kW = Tesla Superchargers** (see "Tesla Superchargers" below): V3 cabinets (listed at 250 kW) and V4 posts on upgraded V3 cabinets (listed at 325 kW) run at ~500 V, so the 800 V pack charges via the boost converter at a flat 97 kW to 90% (no step-down or pause), then the normal taper. Maps keys these tables by charger power only, so the voltage limit has to live in those rows; 260/240 and 330/320 kW rows bracket them so other stations near 250 or 325 kW stay on the 800 V profile. 500 kW V4 cabinets are above the 350 kW row and charge at full speed. Energy axis and seconds defined for the 77.4 kWh reference pack and **rescaled at runtime** (see "Capacity scaling") |
-| leave out | `1.11` (trim-dependent), `1.12`, 9 (Ford works without them); 6, 8.2 and 10 only with the `winter_model` test setting (see "Winter add-on") |
+| leave out | `1.11` (trim-dependent), `1.12`, 9 (Ford works without them); 6, 8.2 and 10 only with the `winter_model` test setting (see "Winter add-on"), except 6 on a car whose profile has `screenPower` (below) |
 
 ### Unit conversion for EPA-style rolldown (target) coefficients
 - A [N] = A[lbf] × 4.44822
@@ -378,6 +378,8 @@ Replaying the 2022 EV6's logs (`EV_LOGS=<folder> sh gpm-ev/test/run.sh`, ChargeL
   - 120 Wh per °C above 5 °C;
   - no preconditioning under 7.7 kWh (about 10 %);
   - at most 5–8 °C of rise while charging.
+
+**Block 6 on the Creta** (`CarProfile.screenPower`, HMG-API build, always on for that car): the car doesn't send HEV 0x4f, but its own consumption screen adds up `PWR_E_COMPRESSOR` (0x2a, climate) and `PWR_OTHER_ECU` (0x24, electronics), 10 W per unit. Parked at 28 °C on 4 Dec 2026, the climate at LO with fan 9 read 96 + 52 while the screen showed Climate 0.96 kW and Electronics 0.52 kW. Their sum is sent as `6[0]` alone (without 8.2 and 10), with the same 100 W steps and 400 W / 60 s hold as the winter add-on. Nothing is sent until both have been read. That Maps uses `6[0]` hasn't been seen on a car yet.
 
 **`block4_flat_test`** (off) sets every 4.1 power to 150 kW after 8.1 has been integrated from the real curve. If Maps' planned charging minutes move, Maps reads 4.1 as a charge limit. If they don't, it is the regen limit, as v1.2 says.
 
