@@ -16,6 +16,10 @@ final class EvModelTemplate {
     static final float BATT_TEMP_PLACEHOLDER_C = 25.0f;
     static final int MOTOR_OFFSET = 47;  // peak_motor_power_w, 3-byte varint
     static final int MOTOR_RWD_W = 168000, MOTOR_AWD_W = 239000, MOTOR_SR_W = 125000;
+    static final int MAX_RATE_OFFSET = 51;  // max_charging_rate_w, 3-byte varint
+    static final int MAX_RATE_W = 235000;
+    static final int MASS_OFFSET = 11;  // mass_kg.value, 2-byte varint
+    static final int MASS_KG = 2200;
     // the model's length varint (2 bytes): the winter add-on is appended at runtime
     static final int LENGTH_OFFSET = 4;
     static final String MODEL_REV = "398c4c7c";  // sha1 of the batch, short
@@ -24,9 +28,9 @@ final class EvModelTemplate {
     static final int ROAD_C_OFFSET = 73;  // road_load.c_n_per_mps2 float bits
     static final float ROAD_C_N = 0.493f;
     // road load per model: product id prefix, A (N), C (N/(m/s)^2)
-    static final String[] CAR_PREFIX = {"CV", "NEEV", "CEEV"};
-    static final float[] CAR_ROAD_A_N = {180.0f, 190.0f, 175.0f};
-    static final float[] CAR_ROAD_C_N = {0.4f, 0.4f, 0.3f};
+    static final String[] CAR_PREFIX = {"CV", "NEEV", "CEEV", "SU2IEV"};
+    static final float[] CAR_ROAD_A_N = {180.0f, 190.0f, 175.0f, 215.0f};
+    static final float[] CAR_ROAD_C_N = {0.4f, 0.4f, 0.3f, 0.43f};
     // drivetrain loss (3.7): spin W + W per m/s, plus a fraction of wheel power
     static final float DL_SPIN_W = 300.0f;
     static final float DL_SPIN_W_PER_MPS = 40.0f;

@@ -121,7 +121,7 @@ public final class SocCurveTest {
         float[] p = points(SocCurve.message(60.3f, 61f));
         check("13 points", p.length == 26);
         check("Maps keeps every point", mapsKeepsAll(p));
-        float z = SocCurve.ZERO_PCT;
+        float z = SocCurve.zeroPct();
         check("energy is 0 at display 2.3%", z == 2.3f);
         check("raw 1% shows ~3.3% (energy is 0 at 2.3%)", Math.abs(p[1] - (z + (61f - z) / 60.3f)) < 0.01f);
         check("raw 60% shows ~60.7% (through the car's 60.3 -> 61)", Math.abs(p[2 * 7 + 1] - (z + (61f - z) / 60.3f * 60f)) < 0.01f);

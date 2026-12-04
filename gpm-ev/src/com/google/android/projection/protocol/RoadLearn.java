@@ -45,6 +45,8 @@ final class RoadLearn {
     static final float SAMPLE_MIN = 0.4f;   // a sample outside this is a bad stretch
     static final float SAMPLE_MAX = 2.0f;
     static final float HVAC_W_PER_UNIT = 20f;
+    /** an unsent 16-bit HEV value */
+    static final int INVALID16 = 0xffff;
     static final String FILE = "road_scale";
 
     private static final Object LOCK = new Object();
@@ -121,7 +123,7 @@ final class RoadLearn {
 
     /**
      * One log row. Any value may be unknown: energyWh < 0, odoKm or speedKph
-     * NaN, outC NaN (no cold penalty), hvacRaw < 0 (no climate).
+     * NaN, outC NaN (no cold penalty), hvacRaw < 0 or 0xffff (no climate: the Creta never sends it).
      * baseA / baseC: this model's road load before scaling.
      */
     static void row(long tS, int energyWh, float odoKm, float speedKph, float outC,
@@ -165,7 +167,7 @@ final class RoadLearn {
         c.sumAv += a * v * dt;
         c.sumCv3 += baseC * v * v * v * dt;
         c.spin += (EvModelTemplate.DL_SPIN_W + EvModelTemplate.DL_SPIN_W_PER_MPS * v) * dt;
-        c.hvac += (hvacRaw > 0 ? hvacRaw * HVAC_W_PER_UNIT : 0f) * dt;
+        c.hvac += (hvacRaw > 0 && hvacRaw < INVALID16 ? hvacRaw * HVAC_W_PER_UNIT : 0f) * dt;
         double d = (odoKm - c.odo0) * 1000.0;
         if (d < STRETCH_KM * 1000.0) {
             return;

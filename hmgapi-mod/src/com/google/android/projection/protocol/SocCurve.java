@@ -23,24 +23,28 @@ package com.google.android.projection.protocol;
 final class SocCurve {
     /** the SensorBatch field (and sensor type the library must accept) */
     static final int SENSOR = 26;
-    static final float ZERO_PCT = EvModelTemplate.ENERGY_ZERO_PCT;
     static final float[] RAW_POINTS = {1f, 5f, 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f, 95f, 99f};
 
     private SocCurve() {
     }
 
+    /** the car's % when the usable energy reaches 0 (CarProfile: E-GMP 2.3, the Creta 1) */
+    static float zeroPct() {
+        return CarProfile.current().zeroPct;
+    }
+
     /** shown % for each RAW_POINTS entry: through (0, ZERO_PCT) and (rawNow, shownNow), clamped, not falling */
     static float[] shown(float rawNow, float shownNow) {
-        float slope;
-        if (rawNow >= 5f && rawNow <= 100f && shownNow > ZERO_PCT && shownNow <= 100f) {
-            slope = (shownNow - ZERO_PCT) / rawNow;
+        float zero = zeroPct(), slope;
+        if (rawNow >= 5f && rawNow <= 100f && shownNow > zero && shownNow <= 100f) {
+            slope = (shownNow - zero) / rawNow;
         } else {
-            slope = (100f - ZERO_PCT) / 100f;
+            slope = (100f - zero) / 100f;
         }
         float[] out = new float[RAW_POINTS.length];
         float last = 0f;
         for (int i = 0; i < RAW_POINTS.length; i++) {
-            float y = ZERO_PCT + slope * RAW_POINTS[i];
+            float y = zero + slope * RAW_POINTS[i];
             y = Math.max(last, Math.min(100f, Math.max(0f, y)));
             out[i] = y;
             last = y;

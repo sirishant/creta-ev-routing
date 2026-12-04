@@ -125,10 +125,13 @@ ROAD_LOAD = (196.0, 0.0, 0.493)
 #   Cd ~0.21-0.22 on ~2.3 m^2) is 0.81 of the Ioniq 5's road force at 113 km/h:
 #   a little on the safe side for the 20" AWD trims. It learns with PRIOR_OTHER
 #   (HmgApiEntry.roadFitted) until logs fit it.
+#   Creta Electric India (SU2IEV, not E-GMP: CarProfile holds the rest of its values):
+#   fitted to 114 logged legs on a 51.4 kWh car, anchored on its 90-110 km/h legs.
 CAR_ROAD_LOAD = [
     ("CV", 180.0, 0.40),
     ("NEEV", 190.0, 0.40),
     ("CEEV", 175.0, 0.30),
+    ("SU2IEV", 215.0, 0.43),
 ]
 
 # Drivetrain loss: spin(v) + 6% of wheel power. Spin grows with speed like
@@ -691,6 +694,13 @@ def main() -> int:
     assert bf[9].wire == 0 and bf[9].val_len == 3
     assert all(16384 <= w < 1 << 21 for w in (MOTOR_RWD_W, MOTOR_AWD_W, MOTOR_SR_W))
     motor_off_in_model = bf[9].val_off
+    # battery.max_charging_rate_w (field 10) and mass_kg (1.2.1): a car's own (CarProfile) patched
+    # in at runtime, so both keep their width for every value they may take
+    assert bf[10].wire == 0 and bf[10].val_len == 3 and 16384 <= MAX_CHARGING_RATE_W < 1 << 21
+    rate_off_in_model = bf[10].val_off
+    mq = parse_fields(model, bf[2].val_off, bf[2].val_off + bf[2].val_len)[1]
+    assert mq.wire == 0 and mq.val_len == 2 and 128 <= MASS_KG < 1 << 14
+    mass_off_in_model = mq.val_off
     # road_load.a_n.value (2.1.1, float) - cold road load patch point
     rl = top[2]
     rf = parse_fields(model, rl.val_off, rl.val_off + rl.val_len)
@@ -716,6 +726,8 @@ def main() -> int:
     temp_off = temp_off_in_model + hdr
     hvac_off = hvac_off_in_model + hdr
     motor_off = motor_off_in_model + hdr
+    rate_off = rate_off_in_model + hdr
+    mass_off = mass_off_in_model + hdr
     # the model's length varint (after 80 03 BA 01): the winter add-on is appended at runtime
     assert hdr == 6 and batch[4] & 0x80 and not batch[5] & 0x80, "field 23 length must be a 2-byte varint"
     winter, winter_aux, w_axis, w_time = build_winter()
@@ -799,6 +811,10 @@ def main() -> int:
         "    static final float BATT_TEMP_PLACEHOLDER_C = %rf;\n"
         "    static final int MOTOR_OFFSET = %d;  // peak_motor_power_w, 3-byte varint\n"
         "    static final int MOTOR_RWD_W = %d, MOTOR_AWD_W = %d, MOTOR_SR_W = %d;\n"
+        "    static final int MAX_RATE_OFFSET = %d;  // max_charging_rate_w, 3-byte varint\n"
+        "    static final int MAX_RATE_W = %d;\n"
+        "    static final int MASS_OFFSET = %d;  // mass_kg.value, 2-byte varint\n"
+        "    static final int MASS_KG = %d;\n"
         "    // the model's length varint (2 bytes): the winter add-on is appended at runtime\n"
         "    static final int LENGTH_OFFSET = 4;\n"
         "    static final String MODEL_REV = \"%s\";  // sha1 of the batch, short\n"
@@ -831,7 +847,7 @@ def main() -> int:
         "}\n"
         % (CAPACITY_WH, cap_off, CAPACITY_WIDTH, energy_off, ENERGY_WIDTH,
            PLACEHOLDER_WH, temp_off, hvac_off, btemp_off, BATT_TEMP_PLACEHOLDER_C,
-           motor_off, MOTOR_RWD_W, MOTOR_AWD_W, MOTOR_SR_W, model_rev, a_off, ROAD_LOAD[0], c_off, ROAD_LOAD[2],
+           motor_off, MOTOR_RWD_W, MOTOR_AWD_W, MOTOR_SR_W, rate_off, MAX_CHARGING_RATE_W, mass_off, MASS_KG, model_rev, a_off, ROAD_LOAD[0], c_off, ROAD_LOAD[2],
            car_p, car_a, car_c, DL_SPIN_W, DL_SPIN_W_PER_MPS, DL_FRACTION,
            ENERGY_ZERO_PCT, cold_t, cold_a,
            SCALE_WIDTH, scale_java, lines[0], concat)
