@@ -267,6 +267,10 @@ public final class EvModelSender {
 
     /** peak_motor_power_w: AWD once the front motor has drive energy, SR for a small pack, else RWD long range */
     static int motorW(int frontRaw, int capWh) {
+        int own = CarProfile.current().motor();
+        if (own > 0) {
+            return own;   // a car with its own (the Creta's one motor is the front one: not AWD)
+        }
         if (frontRaw > 0 && frontRaw < 0xffff) {
             sAwd = true;
         }
@@ -323,6 +327,9 @@ public final class EvModelSender {
     static int auxDrainRawW() {
         int clim = EvCar.hev(HEV_FLAG_CLIMATE_W, SHARED_MAX_AGE_MS);
         int heat = EvCar.hev(HEV_FLAG_BATT_HEATER_W, SHARED_MAX_AGE_MS);
+        // 0xffff: not sent (the Creta never sends the climate's)
+        clim = clim >= EvCar.HEV_INVALID16 ? -1 : clim;
+        heat = heat >= EvCar.HEV_INVALID16 ? -1 : heat;
         if (clim < 0 && heat < 0) {
             return -1;
         }
@@ -440,7 +447,7 @@ public final class EvModelSender {
      * HVAC_HOLD_MS of hysteresis. The first known state is sent at once.
      */
     static synchronized int hvacStep(int raw, long now) {
-        int s = raw < 0 ? HVAC_UNKNOWN : raw * CLIMATE_W_PER_UNIT >= HVAC_ON_W ? HVAC_ON : HVAC_OFF;
+        int s = raw < 0 || raw >= EvCar.HEV_INVALID16 ? HVAC_UNKNOWN : raw * CLIMATE_W_PER_UNIT >= HVAC_ON_W ? HVAC_ON : HVAC_OFF;
         if (s == HVAC_UNKNOWN || s == sHvacSent) {
             sHvacSeen = -1;
             return sHvacSent;
@@ -649,7 +656,7 @@ public final class EvModelSender {
 
     /** Capacity (energy at 100% display) from one energy and display SOC (0.5% steps). */
     static float capacitySample(int availWh, int halfPct) {
-        float zero = 2f * EvModelTemplate.ENERGY_ZERO_PCT;
+        float zero = 2f * CarProfile.current().zeroPct;
         return halfPct <= zero ? -1f : (float) availWh * (200f - zero) / (halfPct - zero);
     }
 
@@ -684,7 +691,7 @@ public final class EvModelSender {
         synchronized (CAP_LOCK) {
             loadCapacity();
             if (sCapacityEst < 0) {
-                return EvModelTemplate.CAPACITY_WH;
+                return CarProfile.current().capacity();
             }
             return Math.round(sCapacityEst / 100f) * 100;
         }
@@ -823,6 +830,21 @@ public final class EvModelSender {
         int width = EvModelTemplate.SCALE_WIDTH;
         int max = (1 << (7 * width)) - 1;
         int[] seconds = EvModelTemplate.TIME_S;
+        int[] wh = EvModelTemplate.AXIS_WH;
+        CarProfile car = CarProfile.current();
+        if (car.own()) {
+            // a car with its own curve (CarProfile): its energies (4.1's, the first AXIS_WH),
+            // its powers and peak (1.10), its mass (1.2)
+            if (curveW == null) {
+                curveW = car.curve();
+            }
+            wh = (int[]) wh.clone();
+            System.arraycopy(car.curveWh, 0, wh, 0, car.curveWh.length);
+            writeFixedVarint(out, EvModelTemplate.MAX_RATE_OFFSET, Math.round(CarProfile.max(curveW)), 3);
+            if (car.massKg > 0) {
+                writeFixedVarint(out, EvModelTemplate.MASS_OFFSET, car.massKg, 2);
+            }
+        }
         if (curveW != null) {
             int[] po = EvModelTemplate.POWER_OFFSETS;
             for (int i = 0; i < po.length; i++) {
@@ -834,7 +856,6 @@ public final class EvModelSender {
             return out;
         }
         int[] offs = EvModelTemplate.AXIS_OFFSETS;
-        int[] wh = EvModelTemplate.AXIS_WH;
         for (int i = 0; i < offs.length; i++) {
             long v = (wh[i] * (long) capWh + ref / 2) / ref;
             writeFixedVarint(out, offs[i], (int) Math.min(v, max), width);
@@ -891,7 +912,9 @@ public final class EvModelSender {
                     || template[EvModelTemplate.HVAC_OFFSET] != 0) {
                 return false;
             }
-            if (readFixedVarint(template, EvModelTemplate.MOTOR_OFFSET, 3) != EvModelTemplate.MOTOR_RWD_W) {
+            if (readFixedVarint(template, EvModelTemplate.MOTOR_OFFSET, 3) != EvModelTemplate.MOTOR_RWD_W
+                    || readFixedVarint(template, EvModelTemplate.MAX_RATE_OFFSET, 3) != EvModelTemplate.MAX_RATE_W
+                    || readFixedVarint(template, EvModelTemplate.MASS_OFFSET, 2) != EvModelTemplate.MASS_KG) {
                 return false;
             }
             int width = EvModelTemplate.SCALE_WIDTH;

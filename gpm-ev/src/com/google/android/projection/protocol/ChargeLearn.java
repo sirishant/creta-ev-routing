@@ -130,7 +130,7 @@ final class ChargeLearn {
     }
 
     /**
-     * The learned curve (4.1 powers, W, at EvModelTemplate.CURVE_WH), or null while it's
+     * The learned curve (4.1 powers, W, at CarProfile.curveWh), or null while it's
      * the model's own (nothing learned, or learning off).
      */
     static float[] curveW() {
@@ -142,7 +142,7 @@ final class ChargeLearn {
             if (sAllN == 0) {
                 return null;
             }
-            int[] e = EvModelTemplate.CURVE_WH;
+            int[] e = CarProfile.current().curveWh;
             float[] c = ChargeCurve.model();
             for (int i = 0; i < c.length; i++) {
                 // a point on a band edge (50%: the plateau's end) belongs to the band below
@@ -231,7 +231,7 @@ final class ChargeLearn {
         if (!Float.isNaN(packMinC) && packMinC < MIN_PACK_C) {
             return;
         }
-        double pCh = de * 3600.0 / dt / EvModelTemplate.CHARGE_ETA;
+        double pCh = de * 3600.0 / dt / CarProfile.current().chargeEta;
         if (pCh >= CHARGER_MARGIN * c.chargerKw * 1000) {
             return;   // the charger may have set the pace
         }

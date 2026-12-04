@@ -6,25 +6,21 @@ package com.google.android.projection.protocol;
  * curve gives the template's own seconds exactly (ScaleTest checks it). A learned curve
  * (ChargeLearn) then gives the tables Maps should see for this car.
  *
- * Curves are charger-side max power (W) at EvModelTemplate.CURVE_WH, for the reference
- * pack (CAPACITY_WH); EvModelSender scales energies and seconds by capacity afterwards.
+ * Curves are charger-side max power (W) at the car's curve energies (CarProfile.curveWh;
+ * E-GMP: EvModelTemplate.CURVE_WH), for the reference pack (CAPACITY_WH); EvModelSender
+ * scales energies and seconds by capacity afterwards.
  */
 final class ChargeCurve {
     private ChargeCurve() {}
 
-    /** The shipped curve (4.1 powers, W). */
+    /** The shipped curve for this car (4.1 powers, W): the template's, or its CarProfile's. */
     static float[] model() {
-        int[] w = EvModelTemplate.CURVE_W;
-        float[] c = new float[w.length];
-        for (int i = 0; i < w.length; i++) {
-            c[i] = w[i];
-        }
-        return c;
+        return CarProfile.current().curve();
     }
 
     /** Max charge power at energyWh (reference pack), linear on the curve (interp_curve). */
     static double power(float[] curveW, double energyWh) {
-        int[] e = EvModelTemplate.CURVE_WH;
+        int[] e = CarProfile.current().curveWh;
         if (energyWh <= e[0]) {
             return curveW[0];
         }
@@ -49,9 +45,9 @@ final class ChargeCurve {
         return false;
     }
 
-    /** Charger-side power at this energy on this charger (charger_power). */
+    /** Charger-side power at this energy on this charger (charger_power). A 400 V car (no boost) takes a Supercharger as any charger. */
     static double chargerPower(float[] curveW, int chargerW, double energyWh) {
-        if (supercharger(chargerW)) {
+        if (supercharger(chargerW) && CarProfile.current().boost) {
             if (energyWh < EvModelTemplate.SUPERCHARGER_FLAT_TO_WH) {
                 return EvModelTemplate.SUPERCHARGER_FLAT_W;
             }
@@ -61,7 +57,7 @@ final class ChargeCurve {
     }
 
     static double eta(int chargerW) {
-        return chargerW <= EvModelTemplate.AC_MAX_W ? EvModelTemplate.AC_ETA : EvModelTemplate.CHARGE_ETA;
+        return chargerW <= EvModelTemplate.AC_MAX_W ? EvModelTemplate.AC_ETA : CarProfile.current().chargeEta;
     }
 
     /**

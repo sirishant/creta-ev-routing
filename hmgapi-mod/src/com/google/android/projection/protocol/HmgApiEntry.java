@@ -228,7 +228,7 @@ public final class HmgApiEntry extends ModEntry {
 
     static boolean precondOn() {
         ModContext m = sMod;
-        return m == null || (m.enabled() && m.settingBoolean("preconditioning", false));
+        return CarProfile.current().precond && (m == null || (m.enabled() && m.settingBoolean("preconditioning", false)));
     }
 
     static boolean batteryCurveOn() {
@@ -275,6 +275,8 @@ public final class HmgApiEntry extends ModEntry {
             return;
         }
         sMod = mod;
+        String product = EvDriveLog.prop("ro.build.product");
+        CarProfile car = CarProfile.select(product);
         Precond.configure(precondConfig(mod));
         if (!Points.complete("gpm")) {
             mod.error("GPM isn't fully mapped on this car: EV routing stays off", null);
@@ -296,11 +298,15 @@ public final class HmgApiEntry extends ModEntry {
         }
         RoadLearn.setEnabled(on("model_learning"));
         ChargeLearn.setEnabled(on("model_learning"));
-        String product = EvDriveLog.prop("ro.build.product");
         if (egmp(product)) {
             // the Ioniq 6's road load is an estimate until its logs fit it: learn it faster
             RoadLearn.setPrior(roadFitted(product) ? RoadLearn.PRIOR : RoadLearn.PRIOR_OTHER);
             ChargeLearn.setPrior(ChargeLearn.PRIOR);
+        } else if (car.own()) {
+            // a car with its own profile, fitted from its own logs
+            RoadLearn.setPrior(RoadLearn.PRIOR);
+            ChargeLearn.setPrior(ChargeLearn.PRIOR);
+            mod.log("car profile " + car.describe() + (car.precond ? "" : "; preconditioning stays off on this car"));
         } else {
             // another EV (mod.json "system"): E-GMP values to start from, learned faster
             RoadLearn.setPrior(RoadLearn.PRIOR_OTHER);
@@ -322,6 +328,12 @@ public final class HmgApiEntry extends ModEntry {
             @Override
             protected void beforeHookedMethod(Param p) {
                 try {
+                    // a car with its own connectors (the Creta: CCS2, Type 2): instead of
+                    // mod.json's, which HMG-API set just before this hook
+                    int[] conn = CarProfile.current().connectors;
+                    if (conn != null && p.args.length > 5) {
+                        p.args[5] = conn.clone();
+                    }
                     sEvFits = evFits(mod);
                     if (sEvFits && modelOn() && p.args[2] instanceof int[] && NativeCheck.patched()) {
                         p.args[2] = withSensor((int[]) p.args[2], SENSOR_EV_MODEL);

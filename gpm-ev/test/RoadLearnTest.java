@@ -39,6 +39,12 @@ public class RoadLearnTest {
     /** Drive km at kph; returns the row time after it. */
     static long drive(long t, double[] state, float km, float kph, float trueScale, int hvacRaw,
             boolean chargingHalfway) {
+        return drive(t, state, km, kph, trueScale, hvacRaw, chargingHalfway, hvacRaw);
+    }
+
+    /** As drive(), the log's climate column reading hvacLogged */
+    static long drive(long t, double[] state, float km, float kph, float trueScale, int hvacRaw,
+            boolean chargingHalfway, int hvacLogged) {
         double dt = 5;
         double stepKm = kph / 3.6 * dt / 1000;
         int rows = (int) Math.ceil(km / stepKm);
@@ -47,7 +53,7 @@ public class RoadLearnTest {
             state[0] -= rowWh(kph, trueScale, hvacRaw, dt);   // energy Wh
             state[1] += stepKm;                               // odometer km
             boolean chg = chargingHalfway && i == rows / 2;
-            RoadLearn.row(t, (int) Math.round(state[0]), (float) state[1], kph, 20f, hvacRaw, chg, A, C);
+            RoadLearn.row(t, (int) Math.round(state[0]), (float) state[1], kph, 20f, hvacLogged, chg, A, C);
         }
         return t;
     }
@@ -67,6 +73,12 @@ public class RoadLearnTest {
         s = new double[] {60000, 0};
         drive(0, s, 102f, 110f, 0.85f, 150, false);
         check(Math.abs(RoadLearn.scale() - want) < 0.01f, "3 kW of climate doesn't move it: " + RoadLearn.scale());
+
+        // climate power not sent (0xffff, the Creta): none, not 65535 x 20 W
+        RoadLearn.resetForTest();
+        s = new double[] {60000, 0};
+        drive(0, s, 102f, 110f, 0.85f, 0, false, RoadLearn.INVALID16);
+        check(Math.abs(RoadLearn.scale() - want) < 0.01f, "climate not sent (0xffff) counts as none: " + RoadLearn.scale());
 
         // city speeds teach nothing
         RoadLearn.resetForTest();
