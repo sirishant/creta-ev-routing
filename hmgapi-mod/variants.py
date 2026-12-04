@@ -23,7 +23,7 @@ STANDALONE = "egmp-aa-ev-standalone"
 def standalone(mod, settings):
     mod = dict(mod)
     mod["id"] = STANDALONE
-    mod["name"] = "EV routing for Android Auto (E-GMP), standalone"
+    mod["name"] = "EV routing for Android Auto (Creta Electric), standalone"
     # (NEMESIS shows at most 256 characters, with "<name> <version>, a HMG-API mod (needs HMG-API). " first)
     mod["description"] = ("Wired or the car's own wireless Android Auto. Google Maps EV routing: battery, "
                           "charge curves, EV plugs, DC preconditioning. Built for E-GMP; other EVs learn as they go.")

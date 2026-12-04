@@ -1,11 +1,12 @@
 {
   "id": "egmp-aa-ev",
-  "name": "EV routing for Android Auto (E-GMP)",
-  "version": "0.8.4",
+  "name": "EV routing for Android Auto (Creta Electric)",
+  "version": "0.8.4-creta.5",
   "hmgapi": ">=1.0.0",
   "authors": [
     "willemcvu",
-    "AwsomeFox"
+    "AwsomeFox",
+    "sirishant"
   ],
   "license": "AGPL-3.0",
   "description": "Needs the Wireless CarPlay + Android Auto mod. Google Maps EV routing: battery, charge curves, EV plugs, DC preconditioning. Built for E-GMP; other EVs learn over a few drives.",
