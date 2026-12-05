@@ -241,16 +241,9 @@ public final class EvModelSender {
             flattenBlock4(msg);
         }
         int aux = -1;
-        boolean live = CarProfile.current().screenPower;
-        if (sWinter || live) {
+        if (sWinter) {
             aux = auxStep(auxDrainRawW(), EvCar.now());
-            if (sWinter) {
-                msg = withWinter(msg, cap, aux);
-            } else if (auxKnown()) {
-                msg = withAux(msg, aux);
-            } else {
-                aux = -1;   // nothing read yet: Maps keeps block 7
-            }
+            msg = withWinter(msg, cap, aux);
         }
         int rc = sSource.send(msg);
         if (sSensor26) {
@@ -263,8 +256,7 @@ public final class EvModelSender {
                 + ", out=" + (outOk ? String.valueOf(outC) : "?")
                 + "C, A=" + Math.round(roadA) + "N, hvac=" + hvac + ", pack="
                 + (sPackC != Integer.MIN_VALUE ? sPackC + "C" : "?") + ", motor=" + motorW / 1000 + "kW"
-                + (sWinter ? ", winter aux=" + aux + "W" : aux >= 0 ? ", aux=" + aux + "W" : "")
-                + (sBlock4Flat ? ", 4.1 flat" : "")
+                + (sWinter ? ", winter aux=" + aux + "W" : "") + (sBlock4Flat ? ", 4.1 flat" : "")
                 + ", " + EvCar.navSummary());
     }
 
@@ -393,11 +385,6 @@ public final class EvModelSender {
         return (compressor + otherEcu) * SCREEN_W_PER_UNIT;
     }
 
-    /** a drain has been read and sent since the last reset */
-    static synchronized boolean auxKnown() {
-        return sAuxSent >= 0;
-    }
-
     static synchronized void resetAux() {
         sAuxSent = -1;
         sAuxSeen = -1;
@@ -416,22 +403,6 @@ public final class EvModelSender {
         }
         add = (byte[]) add.clone();
         writeFixedVarint(add, EvModelTemplate.WINTER_AUX_OFFSET, Math.max(0, auxW), EvModelTemplate.SCALE_WIDTH);
-        return append(msg, add);
-    }
-
-    /**
-     * msg with block 6 alone appended: auxiliary_drain_at_time {1 relative time 0 s, 3 {1
-     * drain W}}, the same bytes as the winter add-on's first entry. Maps holds it about
-     * 15 min, then goes back to block 7.
-     */
-    static byte[] withAux(byte[] msg, int auxW) {
-        byte[] add = new byte[] {0x32, 0x08, 0x08, 0x00, 0x1a, 0x04, 0x08, 0, 0, 0};
-        writeFixedVarint(add, EvModelTemplate.WINTER_AUX_OFFSET, Math.max(0, auxW), EvModelTemplate.SCALE_WIDTH);
-        return append(msg, add);
-    }
-
-    /** msg with add appended to the model, its 2-byte length rewritten */
-    private static byte[] append(byte[] msg, byte[] add) {
         byte[] out = new byte[msg.length + add.length];
         System.arraycopy(msg, 0, out, 0, msg.length);
         System.arraycopy(add, 0, out, msg.length, add.length);

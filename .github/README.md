@@ -25,9 +25,10 @@ and applies only when the car reports the Creta's model code. Measured on a 51.4
 - **Road load and mass:** fitted from the car's own drive logs. 1727 kg.
 - **Climate:** the Creta doesn't send E-GMP's climate power signal. Instead:
   - on/off comes from the climate control's own state;
-  - Maps gets the live power from the same two values the car's consumption screen adds up,
-    climate (A/C compressor) and electronics, 10 W per unit. This was checked against the
-    screen: Climate 0.96 kW and Electronics 0.52 kW at LO with fan 9.
+  - the live power is the same two values the car's consumption screen adds up, climate
+    (A/C compressor) and electronics, 10 W per unit. This was checked against the screen:
+    Climate 0.96 kW and Electronics 0.52 kW at LO with fan 9. Maps gets it the way upstream
+    sends live power, with the "Winter model for Maps (test)" setting.
 - **Preconditioning:** left to the car, so the mod's own stays off.
 - **The 42 kWh pack:** the same curve at the same C-rate. It's an estimate until someone logs one.
 - **Logging:** the EV log also records the consumption screen's inputs (motor, compressor,
@@ -40,7 +41,6 @@ Tested on one 51.4 kWh car, software 260902, with HMG-API 1.1.0:
 - **Works:** the profile loads. Maps shows the battery level and arrival charge on a route.
   Climate on/off reaches Maps.
 - **Not seen yet:**
-  - whether Maps changes its arrival charge when the A/C power changes;
   - how accurate the arrival charge is on a long route;
   - charging-stop planning;
   - the standalone package (the test car runs the full one with a Wireless build);

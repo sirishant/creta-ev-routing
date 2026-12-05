@@ -68,7 +68,7 @@ final class CarProfile {
     final boolean precond;
     /** hvac_status from the climate control's state (EvModelSender.hvacFromClimate), not HEV 0x4f */
     final boolean climateState;
-    /** live aux drain (block 6, HMG-API build) from HEV 0x2a + 0x24 x 10 W (EvModelSender.screenAuxW) */
+    /** the winter add-on's aux drain (block 6, HMG-API build) from HEV 0x2a + 0x24 x 10 W (EvModelSender.screenAuxW) */
     final boolean screenPower;
 
     private CarProfile(String model, int[] curveWh, int[] curveW, double chargeEta, boolean boost, int massKg,

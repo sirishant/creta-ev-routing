@@ -1,7 +1,7 @@
 {
   "id": "egmp-aa-ev",
   "name": "EV routing for Android Auto (Creta Electric)",
-  "version": "0.8.4-creta.5",
+  "version": "0.8.4-creta.6",
   "hmgapi": ">=1.0.0",
   "authors": [
     "willemcvu",
