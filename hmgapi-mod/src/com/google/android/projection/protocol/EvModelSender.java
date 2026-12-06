@@ -328,6 +328,10 @@ public final class EvModelSender {
     private static long sAuxSeenAt;
 
     static int auxDrainRawW() {
+        if (CarProfile.current().screenPower) {
+            return screenAuxW(EvCar.hev(HEV_FLAG_COMPRESSOR_W, SHARED_MAX_AGE_MS),
+                    EvCar.hev(HEV_FLAG_OTHER_ECU_W, SHARED_MAX_AGE_MS));
+        }
         int clim = EvCar.hev(HEV_FLAG_CLIMATE_W, SHARED_MAX_AGE_MS);
         int heat = EvCar.hev(HEV_FLAG_BATT_HEATER_W, SHARED_MAX_AGE_MS);
         // 0xffff: not sent (the Creta never sends the climate's)
@@ -362,6 +366,23 @@ public final class EvModelSender {
             sAuxSeen = -1;
         }
         return sAuxSent;
+    }
+
+    /** HEV PWR_E_COMPRESSOR and PWR_OTHER_ECU: the stock consumption screen's climate and electronics */
+    static final int HEV_FLAG_COMPRESSOR_W = 0x2a, HEV_FLAG_OTHER_ECU_W = 0x24;
+    /** W per unit of those two (the screen shows raw / 100 kW) */
+    static final int SCREEN_W_PER_UNIT = 10;
+
+    /**
+     * Climate plus electronics, W, as the car's own consumption screen adds them up
+     * (CarProfile.screenPower); -1 unless both were read. The compressor's share includes
+     * the battery's cooling, which also drains the battery.
+     */
+    static int screenAuxW(int compressor, int otherEcu) {
+        if (compressor < 0 || compressor >= EvCar.HEV_INVALID16 || otherEcu < 0 || otherEcu >= EvCar.HEV_INVALID16) {
+            return -1;
+        }
+        return (compressor + otherEcu) * SCREEN_W_PER_UNIT;
     }
 
     static synchronized void resetAux() {
