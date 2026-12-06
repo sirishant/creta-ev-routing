@@ -106,7 +106,7 @@ public final class CarProfileTest {
         check("charge efficiency 0.875", ChargeCurve.eta(150000) == 0.875 && ChargeCurve.eta(10900) == EvModelTemplate.AC_ETA);
         check("motor 126 kW: the front motor's energy doesn't make it AWD", EvModelSender.motorW(5000, 47000) == 126000);
         check("connectors CCS2 and Type 2", java.util.Arrays.equals(c.connectors, new int[] { 5, 2 }));
-        check("preconditioning stays off", !HmgApiEntry.precondOn());
+        check("preconditioning allowed, as on E-GMP (the mod's setting decides)", HmgApiEntry.precondOn());
         check("battery % zero at 1", SocCurve.zeroPct() == 1f);
         check("capacity until learned: 47 kWh", EvModelSender.capacityWh() == 47000);
 

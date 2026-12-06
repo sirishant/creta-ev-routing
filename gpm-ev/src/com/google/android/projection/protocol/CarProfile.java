@@ -30,8 +30,10 @@ package com.google.android.projection.protocol;
  *    unit (the screen shows raw / 100 kW). Parked at 28 C: 0 with the climate off, 270-450 W
  *    at 23 C auto, 960 W at LO with fan 9 while the screen read Climate 0.96 kW and
  *    Electronics 0.52 kW (23-52: about 230 W plus the blower);
- *  - preconditioning left to the car: its framework has the battery conditioning calls,
- *    but whether its BMS acts on them hasn't been seen, so the mod's stays off.
+ *  - preconditioning as on E-GMP (the mod's own setting): its framework has the battery
+ *    conditioning calls and the 260430 and 260902 maps have their points; HMG-API's
+ *    `conditioning` guards apply as on every car (warm limit 20 C, and a stop when the
+ *    car's indicator doesn't come on).
  * The 42 kWh pack is an estimate from the 51.4 until someone logs one: the curve
  * keeps its C-rate (each power x the pack's 0x35 size / 51400; the 8.1 tables then
  * take the same minutes per percent), the usable energy the same share of the pack;
@@ -108,7 +110,7 @@ final class CarProfile {
             // SOC   0      8      58     65     70     75     80     85     90     95     100 %
             new int[] { 0, 6192, 44892, 50310, 54180, 58050, 61920, 65790, 69660, 73530, 77400 },
             new int[] { 46000, 62000, 66000, 56000, 44000, 27000, 21000, 19000, 15000, 10000, 6500 },
-            0.875, false, 1727, 126000, 99000, 1, 38000, 56000, 51400, 47000, 1f, true, CCS2_TYPE2, false, true, true);
+            0.875, false, 1727, 126000, 99000, 1, 38000, 56000, 51400, 47000, 1f, true, CCS2_TYPE2, true, true, true);
 
     static final CarProfile[] ALL = { CRETA };
 
