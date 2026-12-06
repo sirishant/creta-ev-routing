@@ -1,11 +1,12 @@
 {
   "id": "egmp-aa-ev",
-  "name": "EV routing for Android Auto (E-GMP)",
-  "version": "0.8.5",
+  "name": "EV routing for Android Auto (Creta Electric)",
+  "version": "0.8.5-creta.7",
   "hmgapi": ">=1.0.0",
   "authors": [
     "willemcvu",
-    "AwsomeFox"
+    "AwsomeFox",
+    "sirishant"
   ],
   "license": "AGPL-3.0",
   "repo": "https://github.com/Open-HMG/projection-ev-routing",
