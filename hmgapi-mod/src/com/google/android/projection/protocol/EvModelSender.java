@@ -68,6 +68,9 @@ public final class EvModelSender {
     private static float sCapacityEst = -1f;             // <0: none yet (CAP_LOCK)
     private static boolean sCapacityGood;                // from >= 60% samples
     private static boolean sCapacityLoaded;
+    /** the Wh last written to CAP_FILE or read from it, -1: none (CAP_LOCK); set before the write,
+     *  so a failed write (logged) is tried again only after another 100 Wh */
+    private static int sCapacitySavedWh = -1;
     private static int sEnergyRaw = -1;                  // last valid 0x31 raw
 
     private static final int MIN_ENERGY_WH = 500;  // Maps drops models with 0
@@ -737,12 +740,16 @@ public final class EvModelSender {
             if (sample < CAP_MIN_WH || sample > CAP_MAX_WH) {
                 return;
             }
-            int before = Math.round(sCapacityEst);
             boolean upgrade = good && !sCapacityGood;
             sCapacityEst = sCapacityEst < 0 || upgrade ? sample
                     : sCapacityEst + CAP_ALPHA * (sample - sCapacityEst);
             sCapacityGood |= good;
-            if (upgrade || Math.abs(Math.round(sCapacityEst) - before) >= 100) {
+            // against the saved value, not the last sample: an estimate that drifts in steps
+            // under 100 Wh (each sample moves it a tenth of the way) is saved once it has
+            // moved 100 Wh in all, so the next start loads it
+            int now = Math.round(sCapacityEst);
+            if (upgrade || Math.abs(now - sCapacitySavedWh) >= 100) {
+                sCapacitySavedWh = now;
                 saveCapacity();
             }
         }
@@ -756,6 +763,13 @@ public final class EvModelSender {
                 return EvModelTemplate.CAPACITY_WH;
             }
             return Math.round(sCapacityEst / 100f) * 100;
+        }
+    }
+
+    /** test hook: the Wh last written to the capacity file or read from it, -1 for none */
+    static int capacitySavedWh() {
+        synchronized (CAP_LOCK) {
+            return sCapacitySavedWh;
         }
     }
 
@@ -800,6 +814,7 @@ public final class EvModelSender {
                 int v = Integer.parseInt(f2[0]);
                 if (v >= CAP_MIN_WH && v <= CAP_MAX_WH) {
                     sCapacityEst = v;
+                    sCapacitySavedWh = v;
                     sCapacityGood = f2.length > 1 && "1".equals(f2[1]);
                     Log.i(TAG, "learned capacity loaded: " + v + " Wh"
                             + (sCapacityGood ? "" : " (low-SOC samples)"));
