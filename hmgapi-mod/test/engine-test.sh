@@ -32,6 +32,11 @@ case "$ENGINE_V" in [01].*) OLD20=1 ;; *) OLD20=0 ;; esac
 T=$(mktemp -d); D=$(mktemp -d)
 trap 'rm -rf "$T" "$D"' EXIT
 fail=0
+# GPM's next-turn point as the engine names it: from HMG-API 2.0 by its new id (docs/hook-naming.md)
+case "$(cat "$HMGAPI_SDK/VERSION" 2>/dev/null)" in
+    [2-9].*) NEXT_TURN=androidauto.NavigationStatus.nextTurn ;;
+    *) NEXT_TURN=gpm.navigation_status.next_turn ;;
+esac
 has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] in:"; echo "$3" | sed 's/^/        /'; fail=1 ;; esac; }
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in:"; echo "$3" | sed 's/^/        /'; fail=1 ;; *) echo "ok    $1" ;; esac; }
 
@@ -161,7 +166,7 @@ check_mod() {
         hasnt "$P: hooks load" "won't load" "$out"
         has "$P: offload service" "offload" "$out"
         if [ $KIND = full ]; then
-            has "$P: shares GPM's next-turn callback with the Wireless mod" "gpm.navigation_status.next_turn: " "$out"
+            has "$P: shares GPM's next-turn callback with the Wireless mod" "$NEXT_TURN: " "$out"
         else
             hasnt "$P: no Wireless mod needed" "wireless-carplay-aa" "$out"
         fi
@@ -194,7 +199,7 @@ check_mod() {
         eng plan
         hasnt "$P: CarPlay EV routing off: no bridge" "libcarplayev" "$out"
         hasnt "$P: ... and no profile" "carplay.ev-routing" "$out"
-        has "$P: ... the Android Auto half as before" "gpm.navigation_status.next_turn: " "$out"
+        has "$P: ... the Android Auto half as before" "$NEXT_TURN: " "$out"
         has "takes over from the CarPlay mod (HMG-API's catalogue, #543)" "['egmp-carplay-ev-routing <1.0.0']" \
             "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("replaces"))' "$MOD/mod.json")"
         has "... and never runs beside it" "egmp-carplay-ev-routing" \
