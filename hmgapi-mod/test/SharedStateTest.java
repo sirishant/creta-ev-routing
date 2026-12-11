@@ -173,6 +173,22 @@ public final class SharedStateTest {
         check("an estimate between hundreds: both still the same Wh", shared.get("capacity_wh").startsWith(EvModelSender.capacityWh() + " ")
                 && shared.get("dc_curve").endsWith(" " + EvModelSender.capacityWh() + ":12000"));
 
+        // a slow drift is saved: samples a little below the estimate move it under 100 Wh each
+        // (a tenth of the way), but 100 Wh in all is saved, so the next start loads it. On a
+        // Creta (11 Dec 2026) every start loaded 46965 Wh, the estimate settled near 46000 within
+        // minutes, and it was never saved.
+        int saved0 = EvModelSender.capacitySavedWh();
+        check("the first estimate was saved: " + saved0, saved0 > 0);
+        EvModelSender.learnCapacityRow(150, 46700);
+        check("one sample under 100 Wh away: not saved yet", EvModelSender.capacitySavedWh() == saved0);
+        for (int i = 0; i < 20; i++) {
+            EvModelSender.learnCapacityRow(150, 46700);
+        }
+        int saved1 = EvModelSender.capacitySavedWh();
+        check("a drift in steps under 100 Wh is saved once it adds up: " + saved0 + " -> " + saved1
+                + ", estimate " + EvModelSender.capacityWh(),
+                saved0 - saved1 >= 100 && Math.abs(saved1 - EvModelSender.capacityWh()) < 150);
+
         System.out.println("SharedStateTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

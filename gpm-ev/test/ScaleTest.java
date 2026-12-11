@@ -287,6 +287,26 @@ public final class ScaleTest {
         EvModelSender.resetHvac();
     }
 
+    /**
+     * The learned capacity: a slow drift is saved once it adds up to 100 Wh (each sample moves the
+     * estimate a tenth of the way, under 100 Wh here). On a Creta (11 Dec 2026) every start loaded
+     * 46965 Wh, and the ~46000 learned in each session was never saved.
+     */
+    static void checkCapacitySave() {
+        EvModelSender.learnCapacityRow(150, 47000);
+        int saved0 = EvModelSender.capacitySavedWh();
+        check(saved0 > 0, "capacity: the first estimate is saved (" + saved0 + ")");
+        EvModelSender.learnCapacityRow(150, 46700);
+        check(EvModelSender.capacitySavedWh() == saved0, "capacity: one sample under 100 Wh away: not saved yet");
+        for (int i = 0; i < 20; i++) {
+            EvModelSender.learnCapacityRow(150, 46700);
+        }
+        int saved1 = EvModelSender.capacitySavedWh();
+        check(saved0 - saved1 >= 100 && Math.abs(saved1 - EvModelSender.capacityWh()) < 150,
+                "capacity: a drift in steps under 100 Wh is saved once it adds up (" + saved0 + " -> " + saved1
+                + ", estimate " + EvModelSender.capacityWh() + ")");
+    }
+
     public static void main(String[] args) throws Exception {
         byte[] tmpl = java.util.Base64.getMimeDecoder().decode(EvModelTemplate.TEMPLATE_B64);
         check(EvModelSender.checkPlaceholders(tmpl), "template offsets match");
@@ -404,6 +424,7 @@ public final class ScaleTest {
         checkScaled(tmpl, EvModelSender.scaleTemplate(tmpl, 90000), 90000);
         checkScaled(tmpl, EvModelSender.scaleTemplate(tmpl, 30000), 30000);
 
+        checkCapacitySave();
         System.out.println("passed: " + passed + ", failed: " + failed);
         if (failed > 0) {
             System.exit(1);
