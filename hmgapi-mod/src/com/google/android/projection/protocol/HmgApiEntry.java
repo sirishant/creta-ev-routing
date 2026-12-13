@@ -14,7 +14,7 @@ import hmgapi.hook.Points;
  * Android Auto settings and an in-memory library patch. GPM's files stay stock.
  *
  *   NEMESIS build (smali edit)                    HMG-API mod
- *   init(): fuel {10}, connectors {4, 1}          mod.json projection aa_fuel_types,
+ *   init(): fuel {10}, connectors {5, 2}          mod.json projection aa_fuel_types,
  *                                                 aa_ev_connectors (HMG-API's own)
  *   init(): nativeRegisterSensor(23)              gpm.sensor_source.init (change):
  *                                                 23 added to the offered sensors,
@@ -433,7 +433,7 @@ public final class HmgApiEntry extends ModEntry {
                         // test settings: the winter add-on, and block 4 flattened (docs/AA-INTEGRATION.md)
                         EvModelSender.setWinter(mod.settingBoolean("winter_model", false));
                         EvModelSender.setBlock4Flat(mod.settingBoolean("block4_flat_test", false));
-                        // NACS (14) for adapter owners: mod.json lists CCS1 and J1772; HMG-API set
+                        // NACS (14) for adapter owners: mod.json lists CCS2 and Type 2 (Creta, India); HMG-API set
                         // those just before this hook. Only where the recipe lets the library take 14
                         if (mod.settingBoolean("ev_connector_nacs", false) && NativeCheck.nacs()
                                 && p.args.length > 5 && p.args[5] instanceof int[]) {

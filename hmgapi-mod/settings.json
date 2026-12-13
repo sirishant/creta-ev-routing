@@ -37,7 +37,7 @@
       "default": false,
       "title": "I carry a NACS (Tesla) adapter",
       "apply": "restart",
-      "description": "Tells Maps the car can also use NACS (Tesla Supercharger) plugs, besides CCS1 and J1772, so its charging stops can include Superchargers that take adapters. Needs a library build whose patch takes it (Ioniq 5 and EV6 US 260507). Not yet checked on a car: see Maps' Compatible plugs screen."
+      "description": "Tells Maps the car can also use NACS (Tesla Supercharger) plugs, besides CCS2 and Type 2, so its charging stops can include Superchargers that take adapters. Needs a library build whose patch takes it (Ioniq 5 and EV6 US 260507). Not yet checked on a car: see Maps' Compatible plugs screen."
     },
     {
       "key": "winter_model",
