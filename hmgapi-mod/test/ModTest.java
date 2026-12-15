@@ -285,6 +285,10 @@ public final class ModTest {
     }
 
     public static void main(String[] args) throws Exception {
+        check("drive mode values", EvCar.parseMode("ok 0") == 0 && EvCar.parseMode("ok 4") == 4);
+        for (String bad : new String[] {null, "ok -", "ok 5", "ok 255", "err 1", "ok -1"})
+            check("no mode: " + bad, EvCar.parseMode(bad) == -1);
+
         testWrites();
         testSensor();
         testLiveData();

@@ -65,6 +65,7 @@
     "aa_ev_connectors": [5, 2]
   },
   "vehicle": {
+    "read": ["drive_mode"],
     "commands": ["conditioning"]
   },
   "usb": ["egmp-aa-ev-logs"],

@@ -176,7 +176,7 @@ public final class RelayService {
     /** reads aren't logged: SharedState and the CarPlay half ask often */
     static boolean quiet(String line) {
         String v = verb(line);
-        return "ping".equals(v) || "get".equals(v) || "journal".equals(line);
+        return "drive_mode".equals(line) || "ping".equals(v) || "get".equals(v) || "journal".equals(line);
     }
 
     /** a uid that may ask anything at all (allowed() then checks the request): GPM, system, root, the CarPlay app */
@@ -407,6 +407,14 @@ public final class RelayService {
     }
 
     static String answer(final HmgApi api, Owned owned, State state, String line) {
+        if ("drive_mode".equals(line)) {
+            try {
+                String v = api.vehicle("drive_mode").get("drive_mode");
+                return "ok " + (v == null ? "-" : v);
+            } catch (Exception unavailable) {
+                return "ok -";
+            }
+        }
         return answer(new Commands() {
             @Override
             public String command(String name, String... a) throws Exception {

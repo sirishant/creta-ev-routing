@@ -3,9 +3,6 @@ package com.google.android.projection.protocol;
 import android.content.Context;
 import android.location.Location;
 import android.location.LocationManager;
-import android.os.Binder;
-import android.os.IBinder;
-import android.os.Parcel;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -39,9 +36,7 @@ import com.hkmc.cluster.NavigationClusterListener;
  *    life of the process
  *  - DATC getVRClimateStatus(flag), a pure getter over the service's caches,
  *    and isUnitCelsius(unit)
- *  - BCM drive mode: a passive IBCMListener. The service pushes the cached
- *    mode on registration and every change. We never call getDriveMode():
- *    that sends a MICOM request and the reply can show the drive-mode pop-up.
+ *  - drive mode from the HMG-API vehicle service via the relay
  *  - GPS altitude: LocationManager.getLastKnownLocation("gps"); only the
  *    altitude leaves this class, never position or time.
  */
@@ -493,83 +488,53 @@ final class EvCar {
         }
     }
 
-    // ---- BCM drive mode (passive listener) --------------------------------------
-
-    private static volatile int sDriveMode = -1;
-    private static volatile IBinder sBcmRegisteredWith;
-    private static Binder sBcmListener;
-    private static long sBcmTriedAt;
-
-    /**
-     * Last drive mode the BCM service pushed (BCMConstants.DriveMode: 0
-     * default, 1 normal, 2 sport, 3 eco, 4 snow), -1 unknown. Registers the
-     * listener on first use and again if the BCM service restarted (tried at
-     * most once a minute).
-     */
-    static int driveMode() {
-        try {
-            IBinder reg = sBcmRegisteredWith;
-            if (reg == null || !reg.isBinderAlive()) {
-                long n = now();
-                if (sBcmTriedAt == 0 || n - sBcmTriedAt >= 60000) {
-                    sBcmTriedAt = n;
-                    registerBcm();
+    // Never wait on the relay on GPM's sampling thread. A slow or missing answer
+    // leaves the column empty. elapsedRealtime includes suspend.
+    private static int mode = -1;
+    private static long requestedAt = -1;
+    private static boolean pending;
+    private static final java.util.concurrent.Executor MODE_READER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "ev-drive-mode");
+                    t.setDaemon(true);
+                    return t;
                 }
-            }
-        } catch (Throwable t) {
-            // unknown
-        }
-        return sDriveMode;
+            });
+
+    static int parseMode(String answer) {
+        return answer != null && answer.length() == 4 && answer.startsWith("ok ")
+                && answer.charAt(3) >= '0' && answer.charAt(3) <= '4' ? answer.charAt(3) - '0' : -1;
     }
 
-    private static void registerBcm() {
-        try {
-            sDriveMode = -1;
-            HmgCar.reset("bcm");
-            if (sBcmListener == null) {
-                sBcmListener = new BcmListener(HmgCar.bcmListenerDescriptor(),
-                        HmgCar.bcmDriveModeTransaction());
-            }
-            sBcmRegisteredWith = HmgCar.registerBcmListener(sBcmListener);
-            Log.i(TAG, "BCM listener registered (drive mode " + sDriveMode + ")");
-        } catch (Throwable t) {
-            Log.w(TAG, "BCM listener not registered: " + t);
-        }
-    }
-
-    /**
-     * IBCMListener on the wire: only onDriveModeChanged(int) is read; every
-     * other callback (all void) is acknowledged and ignored. Runs on binder
-     * threads and only stores an int.
-     */
-    private static final class BcmListener extends Binder {
-        private final String descriptor;
-        private final int driveModeCode;
-
-        BcmListener(String descriptor, int driveModeCode) {
-            this.descriptor = descriptor;
-            this.driveModeCode = driveModeCode;
-        }
-
-        @Override
-        protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+    static synchronized int driveMode() {
+        long now = SystemClock.elapsedRealtime();
+        if (requestedAt < 0 || now - requestedAt > 6000) mode = -1;
+        if (!pending && (requestedAt < 0 || now - requestedAt >= 1000)) {
+            pending = true;
+            requestedAt = now;
             try {
-                if (code >= FIRST_CALL_TRANSACTION && code <= LAST_CALL_TRANSACTION) {
-                    if (code == driveModeCode) {
-                        data.enforceInterface(descriptor);
-                        int m = data.readInt();
-                        sDriveMode = m >= 0 && m <= 0xff ? m : -1;
+                MODE_READER.execute(new Runnable() {
+                    public void run() {
+                        int result = -1;
+                        try {
+                            result = parseMode(Relay.call("drive_mode"));
+                        } catch (Exception unavailable) {
+                            // Relay may still be starting.
+                        } finally {
+                            synchronized (EvCar.class) {
+                                mode = result;
+                                pending = false;
+                            }
+                        }
                     }
-                    if (reply != null) {
-                        reply.writeNoException();
-                    }
-                    return true;
-                }
-                return super.onTransact(code, data, reply, flags);
-            } catch (Throwable t) {
-                return false;
+                });
+            } catch (RuntimeException unavailable) {
+                pending = false;
+                mode = -1;
             }
         }
+        return mode;
     }
 
     // ---- GPS altitude ----------------------------------------------------------

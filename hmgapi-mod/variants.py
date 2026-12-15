@@ -38,8 +38,7 @@ def standalone(mod, settings):
     mod["description"] = ("Wired or the car's own wireless Android Auto. Google Maps EV routing: battery, "
                           "charge curves, EV plugs, DC preconditioning. Built for E-GMP; other EVs learn as they go.")
     mod.pop("requires", None)
-    # no optional requirements, so nothing that needs HMG-API 2.0: it stays installable on 1.x
-    mod["hmgapi"] = ">=1.0.0"
+    # Keep the vehicle API requirement for drive_mode in both builds.
     mod["conflicts"] = ["egmp-aa-ev"]
     mod["nemesis_conflicts"] = ["hmgapi.egmp-aa-ev", "aa.ev.model"]
     # HMG-API prefixes the mod's own log lines with its id

@@ -1,6 +1,5 @@
 package com.google.android.projection.protocol;
 
-import android.os.Binder;
 import android.os.IBinder;
 
 import java.lang.reflect.Field;
@@ -30,11 +29,10 @@ import hmgapi.hook.Points;
  *   framework.hscan_service.car_speed, .hv_health
  *     (hscan's classes come from the com.hkmc.ext.hcan library, which isn't on
  *     the boot class path: hcanLoader())
- *   framework.bcm_service.register_listener, framework.bcm_listener(_stub)
  * Not in HMG-API's catalogue yet (called by method name on the mapped
  * interface, see docs/HMG-API-COMPARISON.md): IDATCService.getVRClimateStatus,
  * isUnitCelsius, IBCMService.getBattCondIndSta, the HEVFlag names other than
- * the four above, IBCMListener.TRANSACTION_onDriveModeChanged.
+ * the four above.
  *
  * Every method may throw: callers (EvCar, Precond) catch everything, because
  * this runs inside GPM, where an uncaught exception kills Android Auto.
@@ -292,31 +290,6 @@ final class HmgCar {
             reset("bcm");
             throw e;
         }
-    }
-
-    /** The interface descriptor IBCMListener callbacks carry. */
-    static String bcmListenerDescriptor() {
-        return Points.cls(null, "framework.bcm_listener").getName();
-    }
-
-    /** IBCMListener.Stub.TRANSACTION_onDriveModeChanged (0x11 on 260507). */
-    static int bcmDriveModeTransaction() {
-        try {
-            Field f = Points.cls(null, "framework.bcm_listener_stub").getDeclaredField("TRANSACTION_onDriveModeChanged");
-            f.setAccessible(true);
-            return f.getInt(null);
-        } catch (Throwable t) {
-            return 0x11;
-        }
-    }
-
-    /** registerBCMListener(listener, token): our Binder answers the callbacks. */
-    static IBinder registerBcmListener(Binder listener) throws Exception {
-        Object b = bcm();
-        Object asListener = Points.call(null, "framework.bcm_listener_stub.as_interface", null, listener);
-        Points.call(null, "framework.bcm_service.register_listener", b, asListener, new Binder());
-        Method asBinder = b.getClass().getMethod("asBinder");
-        return (IBinder) asBinder.invoke(b);
     }
 
     // ---- helpers ------------------------------------------------------------------

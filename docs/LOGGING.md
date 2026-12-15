@@ -126,7 +126,7 @@ Raw columns (`_raw`) are logged as the car reports them where the unit isn't pro
 | `speed_avg_kph` | number | mean of the 1 s speed samples in the row, km/h (hscan `getCarSpeed`, display speed). Empty in the HMG-API build up to 0.8.2 (as are `speed_kph`, `speed_max_kph` and `soh_raw`); `tools/analyze_drive_logs.py` then takes speed from the odometer |
 | `speed_max_kph` | number | max of the 1 s speed samples in the row, km/h |
 | `alt_delta_m` | number | GPS altitude change since the file started, m (head unit GPS, last fix under 10 s old). Only the altitude is used; no position or fix time is logged |
-| `drive_mode_raw` | int | drive mode pushed by the BCM service: 0 default, 1 normal, 2 sport, 3 eco, 4 snow (`BCMConstants.DriveMode`) |
+| `drive_mode_raw` | int | drive mode pushed by the BCM service: 0 default, 1 normal, 2 sport, 3 eco, 4 snow (`BCMConstants.DriveMode`) (HMG-API 2.0 uses the shared vehicle reading via the relay. The column stays empty until a valid sample arrives and after a timeout.) |
 | `bheat_pwr_raw` | int | HEV 0x43 live battery heater power, raw |
 | `fast_charging_raw` | int | HEV 0x28 FAST_CHARGING, raw |
 | `chg_sts_raw` | int | HEV 0x1d CHG_STS, raw |
