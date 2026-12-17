@@ -1,5 +1,7 @@
 # EV routing for phone projection (HMG-API): Android Auto and CarPlay
 
+[Creta integration notes](CRETA.md) cover this branch’s vehicle profile and coordinated USB logging.
+
 EV routing from the car's live battery data in the phone's own maps, on Hyundai, Kia and
 Genesis Gen5W head units with [HMG-API](https://github.com/Open-HMG/HMG-API).
 
