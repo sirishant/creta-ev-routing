@@ -7,9 +7,11 @@
 # feed (EvUsbFeed.java), and the rows land in a file on the drive, with the
 # header, under a name no log has yet; nothing new in GPM's folder.
 set -e
+export USB_IDLE_S=0
 cd "$(dirname "$0")/../.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/src" "$T/usb0/egmp-aa-ev-logs" "$T/usb1"
+export HMGAPI_DATA=$T/status
+mkdir -p "$HMGAPI_DATA" "$T/bin" "$T/src" "$T/usb0/egmp-aa-ev-logs" "$T/usb1"
 cat > "$T/bin/hmgapid" <<SH
 #!/bin/sh
 [ "\$1" = usb ] && [ "\$2" = egmp-aa-ev ] && [ ! -f "$T/nodrive" ] && echo "$T/usb0/egmp-aa-ev-logs"
@@ -23,6 +25,9 @@ printf '# egmp-aa-ev-log v2\nt_s,soc_half_pct\n0,80\n' > "$T/src/egmp-NEEV23-202
 fail=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 PATH="$T/bin:$PATH" EVLOG_SRC="$T/src" EVLOG_POLL_S=0 EVLOG_PASSES=1 sh hmgapi-mod/scripts/offload.sh > "$T/out" 2>&1
+report=$HMGAPI_DATA/ev-status
+check "verified copy published" 'grep -Eq "^EV1 $(cat /proc/sys/kernel/random/boot_id) [0-9]+ CURRENT usb0 [1-9][0-9]*$" "$report"'
+check "private atomic status" '[ "$(stat -c %a "$report")" = 600 ] && [ ! -e "$report.new" ]'
 check "first log copied" 'cmp -s "$T/src/egmp-NEEV23-20261103-001.csv" "$T/usb0/egmp-aa-ev-logs/egmp-NEEV23-20261103-001.csv"'
 check "second log copied" 'cmp -s "$T/src/egmp-NEEV23-20261103-002.csv" "$T/usb0/egmp-aa-ev-logs/egmp-NEEV23-20261103-002.csv"'
 check "no temp files left" '[ -z "$(ls -A "$T/usb0/egmp-aa-ev-logs" | grep "^\.")" ]'
@@ -46,7 +51,9 @@ chmod 755 "$T/bin/ls"
 poll_three_times() {
     PATH="$T/bin:$PATH" EVLOG_SRC="$T/src" EVLOG_POLL_S=0 EVLOG_PASSES=3 sh hmgapi-mod/scripts/offload.sh >> "$T/out" 2>&1
 }
+echo 'EV1 previous 0 INTERNAL - 123456' > "$report"
 poll_three_times
+check "unchanged logs retain last verified epoch across boots" 'grep -q " CURRENT usb0 123456$" "$report"'
 check "unchanged logs use two listings per poll" '[ "$(wc -l < "$T/listings")" -eq 6 ]'
 
 cat > "$T/bin/sleep" <<SH
@@ -65,6 +72,19 @@ check "no listing while the drive is absent" '[ "$(wc -l < "$T/listings")" -eq 4
 check "an older log that grew while disconnected is copied on reconnect" 'cmp -s "$T/src/egmp-NEEV23-20261103-001.csv" "$T/usb0/egmp-aa-ev-logs/egmp-NEEV23-20261103-001.csv"'
 rm "$T/bin/ls" "$T/bin/sleep"
 
+# Simulate a failed update, followed by a gate wait and retry.
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/cp"
+chmod +x "$T/bin/cp"
+echo 'EV1 previous 0 INTERNAL - 123456' > "$report"
+echo "10,79" >> "$T/src/egmp-NEEV23-20261103-002.csv"
+once() { PATH="$T/bin:$PATH" EVLOG_SRC="$T/src" EVLOG_PASSES=1 mksh hmgapi-mod/scripts/offload.sh >> "$T/out" 2>&1; }
+once
+check "failed copy retains timestamp" 'grep -q " ERROR usb0 123456$" "$report"'
+rm "$T/bin/cp"
+USB_IDLE_S=180 once
+check "unavailable USB counters do not indicate completion" 'grep -q " WAIT usb0 123456$" "$report"'
+once
+check "retry confirmed after sync" 'grep -q " CURRENT usb0 " "$report" && ! grep -q " 123456$" "$report"'
 # ---- USB drive only ----
 D="$T/usb0/egmp-aa-ev-logs"
 cat > "$T/bin/logcat" <<SH
@@ -104,6 +124,7 @@ R 9500 0,1,1
 R 9000 10,90,58\800
 F
 feed
+check "stream active" 'grep -q " STREAM usb0 " "$report"'
 printf '# egmp-aa-ev-log v2\n# product=NEEV.USA.0000.V015.012.260507\nt_s,soc_half_pct,energy_wh\n5,92,60100\n10,92,60050\n15,92,60000\n' > "$T/want3"
 printf '# egmp-aa-ev-log v2\nt_s,soc_half_pct,energy_wh\n5,90,58900\n' > "$T/want4"
 check "usb only: rows written to the drive, with the header, under the next free name" 'cmp -s "$T/want3" "$D/egmp-NEEV23-20261103-003.csv"'
@@ -116,11 +137,29 @@ check "usb only: said where it logs" 'grep -q "logging to $D/egmp-NEEV23-2026110
 touch "$T/nodrive"
 snap=$(ls -l "$D" "$T/src")
 feed
+check "no drive detected" 'grep -q " INTERNAL - " "$report"'
 check "usb only, no drive: nothing written" '[ "$(ls -l "$D" "$T/src")" = "$snap" ]'
 rm "$T/nodrive"
 # ev_log off wins: the plain copy loop (and it ends after its pass)
 echo '{"ev_log": false, "ev_log_usb_only": true}' > "$T/settings"
 feed
 check "ev_log off: no feed read" '[ "$(ls -l "$D" "$T/src")" = "$snap" ]'
+# Use fake storage and media_rw roots even on machines with USB mounts.
+sed "s|/storage/usb|$T/storage/usb|g; s|/mnt/media_rw/usb|$T/mnt/media_rw/usb|g" hmgapi-mod/scripts/offload.sh > "$T/offload.sh"
+cp hmgapi-mod/scripts/usb-idle.sh "$T/"
+alias_pass() { PATH="$T/bin:$PATH" EVLOG_SRC="$T/src" EVLOG_PASSES=1 mksh "$T/offload.sh" >> "$T/out" 2>&1; }
+raw=$T/mnt/media_rw
+marker=egmp-aa-ev-logs
+csv=egmp-NEEV23-20261103-001.csv
+mkdir -p "$raw/usb1/$marker-idle"
+touch "$T/nodrive"
+alias_pass
+check "empty successful USB lookup still checks media_rw" 'cmp -s "$T/src/$csv" "$raw/usb1/$marker-idle/$csv"'
+rm "$T/nodrive"
+mkdir -p "$raw/usb0/$marker" "$raw/usb2/$marker" "$T/storage/usb2/$marker-idle"
+echo "15,78" >> "$T/src/$csv"
+alias_pass
+check "another slot in the lookup does not mask raw USB" 'cmp -s "$T/src/$csv" "$raw/usb1/$marker-idle/$csv"'
+check "one pass per slot with both aliases" 'cmp -s "$T/src/$csv" "$D/$csv" && cmp -s "$T/src/$csv" "$T/storage/usb2/$marker-idle/$csv" && [ ! -e "$raw/usb0/$marker/$csv" ] && [ ! -e "$raw/usb2/$marker/$csv" ]'
 [ $fail -eq 0 ] || cat "$T/out"
 exit $fail

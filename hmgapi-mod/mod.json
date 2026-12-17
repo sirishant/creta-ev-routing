@@ -1,7 +1,7 @@
 {
   "id": "egmp-aa-ev",
   "name": "EV routing for Android Auto and CarPlay (E-GMP)",
-  "version": "0.9.0-creta.3",
+  "version": "0.9.0-creta.5",
   "hmgapi": ">=2.0.0-0",
   "authors": [
     "willemcvu",
@@ -68,7 +68,7 @@
     "read": ["drive_mode"],
     "commands": ["conditioning"]
   },
-  "usb": ["egmp-aa-ev-logs"],
+  "usb": ["egmp-aa-ev-logs", "egmp-aa-ev-logs-idle"],
   "services": [
     {
       "name": "relay",

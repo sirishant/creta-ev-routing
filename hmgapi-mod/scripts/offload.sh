@@ -25,12 +25,91 @@
 # EVLOG_PASSES=N stops after N passes (host sandbox test; unset = forever).
 
 MOD=egmp-aa-ev
+. "${0%/*}/usb-idle.sh"
+USB_DRIVE_PEER=${USB_DRIVE_PEER:-/data/hmgapi/run/drive-log-creta/drive-log}
 FOLDER=egmp-aa-ev-logs
 SRC=${EVLOG_SRC:-/data/data/com.google.android.projection.sink/files/evlog}
 POLL_S=${EVLOG_POLL_S:-20}
 FEED_TAG=EvLogUsb
 MAX_ROWS=20000      # a file on the drive: about 4 MB, as on the head unit
 DRIVES="/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2"
+
+# Root-only readout for Drive Log. Keep the last verified CSV time across
+# restarts, without treating size matches or streaming appends as copies.
+EV_LAST=0
+EV_NEXT=0
+EV_BOOT=
+if [ -n "$HMGAPI_DATA" ] && [ -d "$HMGAPI_DATA" ]; then
+    read -r EV_BOOT < "$USB_PROC/sys/kernel/random/boot_id" || EV_BOOT=
+    if [ -f "$HMGAPI_DATA/ev-status" ] &&
+       read -r _fmt _boot _up _state _slot _last < "$HMGAPI_DATA/ev-status" &&
+       [ "$_fmt" = EV1 ]; then
+        case "$_last" in ''|*[!0-9]*) ;; *) EV_LAST=$_last ;; esac
+    fi
+fi
+
+ev_status() {
+    local _now _rest _port=${2##*/} _file=$HMGAPI_DATA/ev-status
+    [ -n "$EV_BOOT" ] || return 0
+    read -r _now _rest < "$USB_PROC/uptime" || return 0
+    _now=${_now%%.*}
+    case "$_now" in ''|*[!0-9]*) return 0 ;; esac
+    case "$_port" in usb0|usb1|usb2) ;; *) _port=- ;; esac
+    if [ "$1" = "$EV_PREV" ] && [ "$_port" = "$EV_PORT" ] &&
+       [ "$_now" -lt "$EV_NEXT" ] && [ "$EV_LAST" = "$EV_SAVED" ]; then return 0; fi
+    (umask 077; echo "EV1 $EV_BOOT $_now $1 $_port $EV_LAST" > "$_file.new") &&
+        mv "$_file.new" "$_file" || return 0
+    EV_PREV=$1 EV_PORT=$_port EV_SAVED=$EV_LAST EV_NEXT=$((_now + 20))
+}
+
+# Only the writer may acknowledge a pause. Run in the foreground between
+# complete file transactions, never in a timer that could race cp or mv.
+EV_HOLD=$USB_DRIVE_PEER/eject-hold
+EV_ACK=$HMGAPI_DATA/eject-paused
+EV_PAUSED=
+hold_valid() {
+    local _boot _id _until _extra _slot _uptime
+    read -r _boot _id _until _extra < "$EV_HOLD" || return 1
+    [ -n "$EV_BOOT" ] && [ "$_boot" = "$EV_BOOT" ] && [ -z "$_extra" ] || return 1
+    case "$_until" in ''|0*|*[!0-9]*|??????????*) return 1 ;; esac
+    _slot=${_id%%.*}
+    case "$_slot" in usb0|usb1|usb2) ;; *) return 1 ;; esac
+    EV_SLOT=$_slot
+    read -r _uptime _extra < "$USB_PROC/uptime" || return 2
+    _uptime=${_uptime%%.*}
+    [ "$_until" -gt "$_uptime" ] && [ "$_until" -le $((_uptime + 120)) ] || return 1
+    usb_measure "$_slot" 2>/dev/null || return 2
+    [ "$USB_ID" = "$_id" ] && [ "$_until" -gt "$USB_NOW" ] &&
+        [ "$_until" -le $((USB_NOW + 120)) ] || return 1
+    EV_REQUEST="$_boot $_id $_until"
+}
+
+eject_held() {
+    local _old _rc=1
+    if [ -f "$EV_HOLD" ]; then
+        hold_valid && _rc=0 || _rc=$?
+    fi
+    if [ "$_rc" != 0 ]; then
+        # Fail closed for an unreadable mount. It cannot be acknowledged.
+        if [ "$_rc" = 2 ]; then
+            [ -z "$1" ] || [ "${1##*/}" = "$EV_SLOT" ]
+            return $?
+        fi
+        if [ -n "$EV_PAUSED" ]; then
+            rm -f "$EV_ACK"
+            EV_PAUSED=
+        fi
+        return 1
+    fi
+    if [ "$EV_PAUSED" != "$EV_REQUEST" ]; then
+        _old=$EV_REQUEST
+        sync && hold_valid && [ "$EV_REQUEST" = "$_old" ] &&
+            (umask 077; echo "$EV_REQUEST" > "$EV_ACK.new") &&
+            mv "$EV_ACK.new" "$EV_ACK" || return 0
+        EV_PAUSED=$EV_REQUEST
+    fi
+    [ -z "$1" ] || [ "${1##*/}" = "$EV_SLOT" ]
+}
 
 log() {
     echo "$(date) $1"
@@ -89,10 +168,14 @@ copy_batch() {
         _n=${_n#./}
         _f="$SRC/$_n"
         up_to_date "$_f" "$_dst/$_n" "$_src_sizes" "$_dst_sizes" && continue
+        # A quick disconnect can leave another volume at the same path.
+        if ! usb_idle "${_dst%/*}"; then FAILED=$((FAILED + 1)); return 1; fi
+        if eject_held "${_dst%/*}"; then PAUSED=1; return 1; fi
+        ev_status COPYING "${_dst%/*}"
         _tmp="$_dst/.$_n.tmp"
         rm -f "$_tmp" 2>/dev/null
         if cp "$_f" "$_tmp" 2>/dev/null && cmp "$_f" "$_tmp" >/dev/null 2>&1 \
-                && mv "$_tmp" "$_dst/$_n" 2>/dev/null; then
+                && usb_idle "${_dst%/*}" && mv "$_tmp" "$_dst/$_n" 2>/dev/null; then
             COPIED=$((COPIED + 1))
         else
             rm -f "$_tmp" 2>/dev/null
@@ -104,11 +187,13 @@ copy_batch() {
 
 # Copy new/grown logs in bounded batches to keep command lines short.
 offload_to() {
-    local _dst="$1/$FOLDER" _f _n
+    local _dst="$1" _f _n
+    PAUSED=
     COPIED=0
     FAILED=0
     set --
     for _f in "$SRC"/*.csv; do
+        [ -z "$PAUSED" ] || break
         # Files the logger hasn't made readable stay private to GPM.
         [ -f "$_f" ] && [ -r "$_f" ] || continue
         _n=./${_f##*/}
@@ -121,9 +206,14 @@ offload_to() {
             set --
         fi
     done
-    [ "$#" -eq 0 ] || copy_batch "$_dst" "$@"
+    [ -n "$PAUSED" ] || [ "$#" -eq 0 ] || copy_batch "$_dst" "$@"
     if [ "$COPIED" -gt 0 ]; then
-        sync
+        if sync; then
+            _verified=$(date +%s)
+            case "$_verified" in ''|*[!0-9]*) ;; *) EV_LAST=$_verified ;; esac
+        else
+            FAILED=$((FAILED + 1))
+        fi
         log "copied $COPIED log(s) to $_dst"
     fi
 }
@@ -147,23 +237,30 @@ announce() {
     if [ "$FAILED" -gt 0 ]; then
         toast "AA EV logs: $COPIED copied, $FAILED failed. See the mod log in HMG-API."
     elif [ "$COPIED" -gt 0 ]; then
-        toast "AA EV logs: $COPIED copied to the USB drive (egmp-aa-ev-logs). Safe to remove."
+        toast "AA EV logs: $COPIED copied to the USB drive (egmp-aa-ev-logs). Keep USB connected until shutdown."
     else
         toast "AA EV logs: the USB drive is already up to date."
     fi
 }
 
-# The drives that have the folder: HMG-API's answer (mod.json "usb"), or a
-# look at the usual mount points when hmgapid doesn't answer.
+# hmgapid usb checks only /storage and succeeds even with no matches.
+# Supplement its answers with both mount paths. Pick one folder per slot
+# so an alias never gets a second copy pass or advances the gate twice.
 folders() {
-    local _l _d
-    _l=$(hmgapid usb "$MOD" 2>/dev/null)
-    if [ $? -eq 0 ]; then
-        echo "$_l"
-        return
-    fi
-    for _d in $DRIVES; do
-        [ -d "$_d/$FOLDER" ] && echo "$_d/$FOLDER"
+    local _l _d _f _slot _seen=" "
+    _l=$(hmgapid usb "$MOD" 2>/dev/null) || _l=
+    for _f in $_l $DRIVES; do
+        case "$_f" in
+            */"$FOLDER"|*/"$FOLDER-idle") _d=${_f%/*} ;;
+            *) _d=$_f ;;
+        esac
+        _slot=${_d##*/}
+        case "$_slot" in usb0|usb1|usb2) ;; *) continue ;; esac
+        case "$_seen" in *" $_slot "*) continue ;; esac
+        if [ -d "$_d/$FOLDER-idle" ]; then echo "$_d/$FOLDER-idle"
+        elif [ -d "$_d/$FOLDER" ]; then echo "$_d/$FOLDER"
+        else continue; fi
+        _seen="$_seen$_slot "
     done
 }
 
@@ -189,14 +286,20 @@ NODRIVE=0 FEED_DRIVE=
 # a new file for period $1 on the first drive that has the folder; 1 if none
 open_file() {
     local _f _dst= _d _seq=1 _n
+    local _waiting=
     for _f in $(folders); do
+        if eject_held "${_f%/*}"; then _waiting=${_f%/*}; continue; fi
+        usb_idle "${_f%/*}" || { _waiting=${_f%/*}; continue; }
         _dst=$_f
         break
     done
-    [ -n "$_dst" ] && [ -d "$_dst" ] || return 1
+    if [ -z "$_dst" ] || [ ! -d "$_dst" ]; then
+        if [ -n "$_waiting" ]; then ev_status WAIT "$_waiting"; else ev_status INTERNAL -; fi
+        return 1
+    fi
     _d=${_dst%/*}
     # the head unit's own logs first, so a new file never takes one's name
-    offload_to "$_d"
+    offload_to "$_dst"
     while true; do
         case ${#_seq} in
             1) _n=00$_seq ;;
@@ -207,7 +310,9 @@ open_file() {
         [ -e "$_dst/$_n" ] || [ -e "$SRC/$_n" ] || break
         _seq=$((_seq + 1))
     done
+    eject_held "$_d" && return 1
     if ! echo "$HDR_TEXT" 2>/dev/null > "$_dst/$_n"; then
+        ev_status ERROR "$_d"
         log "can't write $_dst/$_n"
         return 1
     fi
@@ -226,7 +331,7 @@ open_file() {
 # one row of period $1 to the drive
 write_row() {
     if [ -n "$CUR_FILE" ]; then
-        if [ ! -d "$CUR_DIR" ]; then
+        if [ ! -d "$CUR_DIR" ] || ! usb_idle "${CUR_DIR%/*}"; then
             log "the drive is gone: $CUR_DIR"
             CUR_FILE=
             FEED_DRIVE=
@@ -240,9 +345,15 @@ write_row() {
         [ $((NODRIVE % 4)) = 1 ] || return 0
         open_file "$1" || return 0
     fi
+    if eject_held "${CUR_DIR%/*}"; then
+        ev_status WAIT "${CUR_DIR%/*}"
+        return 0
+    fi
     if echo "$2" 2>/dev/null >> "$CUR_FILE"; then
         CUR_ROWS=$((CUR_ROWS + 1))
+        ev_status STREAM "${CUR_DIR%/*}"
     else
+        ev_status ERROR "${CUR_DIR%/*}"
         log "write failed: $CUR_FILE"
         CUR_FILE=
         FEED_DRIVE=
@@ -298,10 +409,14 @@ ${1#H }"
 }
 
 log "offload started"
+[ -z "$EV_BOOT" ] || rm -f "$EV_ACK"
+eject_held
 if usb_only; then
     log "USB drive only: rows go straight to a drive with the $FOLDER folder, none to the head unit"
     while true; do
         logcat -v raw -s "$FEED_TAG:I" 2>/dev/null | while IFS= read -r _l; do
+            # USB-only can acknowledge on any feed line, including headers.
+            eject_held
             feed "$_l"
         done
         [ -z "$EVLOG_PASSES" ] || exit 0
@@ -310,12 +425,32 @@ if usb_only; then
     done
 fi
 while true; do
+    eject_held
     _have=" "
+    _error= _wait= _current=
     for _f in $(folders); do
         _d=${_f%/*}
         _have="$_have$_d "
-        offload_to "$_d"
+        if eject_held "$_d"; then _wait=$_d; continue; fi
+        if ! usb_idle "$_d"; then
+            _wait=$_d
+            if [ "$_last_wait" != "$USB_REASON" ]; then log "$USB_REASON"; _last_wait=$USB_REASON; fi
+            continue
+        fi
+        _last_wait=
+        offload_to "$_f"
+        if [ -n "$PAUSED" ] || eject_held "$_d"; then _wait=$_d; continue; fi
+        if [ "$FAILED" -gt 0 ]; then _error=$_d; else _current=$_d; fi
         announce "$_d"
+    done
+    # A second port must not mask a failed copy or a pending idle gate.
+    if [ -n "$_error" ]; then ev_status ERROR "$_error"
+    elif [ -n "$_wait" ]; then ev_status WAIT "$_wait"
+    elif [ -n "$_current" ]; then ev_status CURRENT "$_current"
+    else ev_status INTERNAL -
+    fi
+    for _slot in usb0 usb1 usb2; do
+        case "$_have" in *"/$_slot "*) ;; *) usb_reset "$_slot" ;; esac
     done
     for _d in $ANNOUNCED; do
         case "$_have" in *" $_d "*) ;; *) forget "$_d" ;; esac
