@@ -1,3 +1,5 @@
+> **[Creta Electric India · 0.9.0-creta.7](CRETA-260902.md)** · SU2IEV 260902 source snapshot, 28 December 2026. The general project documentation follows.
+
 # EV routing for phone projection (HMG-API): Android Auto and CarPlay
 
 [Creta integration notes](CRETA.md) cover this branch’s vehicle profile and coordinated USB logging.

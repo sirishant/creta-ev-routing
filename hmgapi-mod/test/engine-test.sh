@@ -41,8 +41,17 @@ has() { case "$3" in *"$2"*) echo "ok    $1" ;; *) echo "FAIL  $1: wanted [$2] i
 hasnt() { case "$3" in *"$2"*) echo "FAIL  $1: [$2] in:"; echo "$3" | sed 's/^/        /'; fail=1 ;; *) echo "ok    $1" ;; esac; }
 
 unit() {   # unit <ro.build.product> <mod folder>...: a fake head unit with the maps and those mods
+    # Follow the SDK plan.py convention for the synthetic system image.
+    onebin=$(echo "$1" | awk -F. '{print tolower($1 "_" substr($2,1,2))}')
     R=$T/$1; rm -rf "$R"; P1=$1; shift
     mkdir -p "$R/system/lib" "$R/system/app" "$R/data/hmgapi/mods" "$R/data/hmgapi/settings"
+    # Model a detected chip for full-build coexistence, leaving wired-only fixtures untouched.
+    if [ "$1" = "$FULL" ] && [ "$#" -gt 1 ]; then
+        mkdir -p "$R/data/hmgapi/public"
+        touch "$R/data/hmgapi/public/wifi-chip"
+        mkdir -p "$R/system/onebin/$onebin"
+        printf "%s\n" -/system/etc/permissions/com.hkmc.software.wifihotspot.xml -/system/etc/permissions/com.hkmc.software.connectivity.androidauto_wireless.xml -/system/etc/permissions/com.hkmc.software.connectivity.carplay_wireless.xml > "$R/system/onebin/$onebin/featurexml.cfg"
+    fi
     printf 'ro.build.product=%s\nro.build.version.release=4.4.2\n' "$P1" > "$R/system/build.prop"
     cp -r "$HMGAPI_MAPS" "$R/data/hmgapi/maps"
     cp "$HMGAPI_SDK/points.txt" "$R/data/hmgapi/maps/points.txt"
@@ -73,7 +82,7 @@ for cj in glob.glob(R + "/data/hmgapi/maps/*/*/*/*/car.json"):
     json.dump(car, open(cj, "w"), indent=2)
 PY
 }
-eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=$P1 java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
+eng() { set +e; out=$(HMGAPI_ROOT=$R HMGAPI_HOST=1 HMGAPI_PRODUCT=$P1 HMGAPI_ONEBIN=$onebin java -cp "$CP" hmgapi.engine.Engine "$@" 2>&1); rc=$?; set -e; }
 
 PRODUCTS="NEEV23.USA.0000.V015.012.260507 NEEV.USA.0000.V015.012.260507 NEEV23.USA.0000.V016.010.260903"
 # and every other E-GMP car whose map the SDK's HMG-API has

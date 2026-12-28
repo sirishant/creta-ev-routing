@@ -27,6 +27,7 @@
 MOD=egmp-aa-ev
 . "${0%/*}/usb-idle.sh"
 USB_DRIVE_PEER=${USB_DRIVE_PEER:-/data/hmgapi/run/drive-log-creta/drive-log}
+USB_IDLE_PEER=$USB_DRIVE_PEER
 FOLDER=egmp-aa-ev-logs
 SRC=${EVLOG_SRC:-/data/data/com.google.android.projection.sink/files/evlog}
 POLL_S=${EVLOG_POLL_S:-20}
@@ -316,6 +317,7 @@ open_file() {
         log "can't write $_dst/$_n"
         return 1
     fi
+    usb_publish "$_d"
     CUR_DIR=$_dst
     CUR_FILE=$_dst/$_n
     CUR_ID=$1
@@ -441,6 +443,7 @@ while true; do
         offload_to "$_f"
         if [ -n "$PAUSED" ] || eject_held "$_d"; then _wait=$_d; continue; fi
         if [ "$FAILED" -gt 0 ]; then _error=$_d; else _current=$_d; fi
+        usb_publish "$_d"
         announce "$_d"
     done
     # A second port must not mask a failed copy or a pending idle gate.

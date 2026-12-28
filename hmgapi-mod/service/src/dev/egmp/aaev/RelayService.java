@@ -6,6 +6,7 @@ import android.net.LocalSocket;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.io.FileDescriptor;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 
@@ -131,12 +132,42 @@ public final class RelayService {
             } catch (Throwable t) {
                 log("request failed: " + t);
             } finally {
-                try {
-                    c.close();
-                } catch (Exception e) {
-                    // closed
-                }
+                closeAccepted(c);
             }
+        }
+    }
+
+    // Only the single relay thread calls this. On Creta 260902 (API 19),
+    // LocalSocketImpl.accept assigns fd without setting mFdCreatedInternally.
+    // close() then drops the reference without closing the accepted descriptor.
+    private static java.lang.reflect.Method closeFd;
+    private static long requests, reclaimed, failures;
+
+    static void closeAccepted(LocalSocket socket) {
+        FileDescriptor fd = null;
+        try {
+            if (android.os.Build.VERSION.SDK_INT == 19) fd = socket.getFileDescriptor();
+        } catch (RuntimeException ignored) { /* Always run normal cleanup. */ }
+        try {
+            socket.close();
+            // Only after successful wrapper close. Never retry an ambiguous OS close
+            // or use a saved integer that could refer to a different connection.
+            if (fd != null && fd.valid()) {
+                if (closeFd == null) {
+                    closeFd = Class.forName("libcore.io.IoUtils").getMethod("close", FileDescriptor.class);
+                }
+                closeFd.invoke(null, fd);
+                reclaimed++;
+            }
+        } catch (Exception e) {
+            if (++failures == 1) log("relay close failed: " + e);
+        }
+        if (++requests == 1 || requests % 256 == 0) {
+            try {
+                String[] open = new java.io.File("/proc/self/fd").list();
+                android.util.Log.i("EvRelay", "requests=" + requests + " reclaimed=" + reclaimed
+                        + " failures=" + failures + " open=" + (open == null ? -1 : open.length));
+            } catch (RuntimeException ignored) { /* Metrics are optional. */ }
         }
     }
 

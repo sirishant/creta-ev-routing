@@ -1,3 +1,5 @@
+> Earlier integration notes. See [the current Creta snapshot](CRETA-260902.md) for the active version.
+
 # Creta Electric India on HMG-API 2.0
 
 This source branch tracks the standalone Android Auto variant 0.9.0-creta.5 for SU2IEV India 260902. The module loaded on the car. Broader cross-model validation remains open.
